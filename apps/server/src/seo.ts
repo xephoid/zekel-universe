@@ -105,8 +105,10 @@ function gameMeta(g: SeoGame): PageMeta {
   const players = playersText(g.minPlayers, g.maxPlayers);
   const facts = [players, g.playTime].filter(Boolean).join(', ');
   const image = g.image ?? HOME_IMAGE;
-  const playMode = g.maxPlayers <= 1 ? 'SinglePlayer'
-    : g.minPlayers <= 1 ? ['SinglePlayer', 'MultiPlayer'] : 'MultiPlayer';
+  // schema.org's GamePlayMode values are addresses, not bare words.
+  const SINGLE = 'https://schema.org/SinglePlayer';
+  const MULTI = 'https://schema.org/MultiPlayer';
+  const playMode = g.maxPlayers <= 1 ? SINGLE : g.minPlayers <= 1 ? [SINGLE, MULTI] : MULTI;
   return {
     title: `${g.name} (${facts}) | ${SITE_NAME}`,
     description: clip(`${facts}. ${g.description} Play it in your browser.`),
@@ -122,10 +124,7 @@ function gameMeta(g: SeoGame): PageMeta {
       description: g.description,
       genre: g.tags,
       playMode,
-      playerMinimum: g.minPlayers,
-      playerMaximum: g.maxPlayers,
       numberOfPlayers: { '@type': 'QuantitativeValue', minValue: g.minPlayers, maxValue: g.maxPlayers },
-      ...(g.playTime ? { gameplayTime: g.playTime } : {}),
       gamePlatform: 'Web browser',
       applicationCategory: 'Game',
       operatingSystem: 'Any',

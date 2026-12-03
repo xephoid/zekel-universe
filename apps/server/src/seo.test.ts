@@ -19,7 +19,14 @@ describe('seo', () => {
     expect(html).toContain('<meta name="twitter:card" content="summary_large_image" />');
     expect(html).not.toContain('Zekel Universe');
     const ld = JSON.parse(/<script type="application\/ld\+json">(.*?)<\/script>/.exec(html)![1]!);
-    expect(ld).toMatchObject({ '@type': 'VideoGame', playMode: 'MultiPlayer', playerMinimum: 2, playerMaximum: 2, gameplayTime: '10–20 min' });
+    expect(ld).toMatchObject({
+      '@type': 'VideoGame', name: 'Fractured Fist', description: 'A two-player card fight.',
+      url: 'https://zekel.games/games/fractured-fist', image: 'https://zekel.games/art/covers/fractured-fist.webp',
+      playMode: 'https://schema.org/MultiPlayer',
+      numberOfPlayers: { '@type': 'QuantitativeValue', minValue: 2, maxValue: 2 },
+    });
+    // not VideoGame properties in schema.org
+    for (const key of ['playerMinimum', 'playerMaximum', 'gameplayTime']) expect(ld).not.toHaveProperty(key);
   });
 
   it('lists the public games on the home page and in the sitemap', () => {
@@ -27,7 +34,7 @@ describe('seo', () => {
       game({ id: 'hidden', listed: false })];
     const home = pageMeta('/', games);
     expect((home.jsonLd as { itemListElement: unknown[] }).itemListElement).toHaveLength(2);
-    expect((pageMeta('/games/warble-way-galaxy', games).jsonLd as { playMode: string }).playMode).toBe('SinglePlayer');
+    expect((pageMeta('/games/warble-way-galaxy', games).jsonLd as { playMode: string }).playMode).toBe('https://schema.org/SinglePlayer');
     const xml = sitemapXml(games);
     expect(xml.match(/<url>/g)).toHaveLength(3);
     expect(xml).toContain('<loc>https://zekel.games/</loc>\n    <lastmod>2026-09-17</lastmod>');
