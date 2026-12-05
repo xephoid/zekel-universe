@@ -83,7 +83,8 @@ test('a stranger with a game link is playing in under a minute; browsing, the de
   const shelf = page.locator('.shelf');
   await expect(shelf.getByRole('link', { name: /Fractured Fist/ })).toBeVisible();
   await expect(shelf.getByRole('link', { name: /Warble Way Galaxy/ })).toBeVisible();
-  await expect(page.locator('.update-card')).toHaveCount(4);
+  // At least the four first devlog entries; new ones are added over time.
+  await expect.poll(() => page.locator('.update-card').count()).toBeGreaterThanOrEqual(4);
   // The designers' place in the navigation.
   await page.locator('.topnav').getByRole('link', { name: 'Designers' }).click();
   await expect(page.getByRole('heading', { name: 'Designers' })).toBeVisible();

@@ -3,10 +3,22 @@
 // The server is started with E2E_TEST_OUTBOX=1 so the console mailer's
 // outbox is readable at /api/test/outbox (never in production).
 
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { pickSeven, readSignInLink, toBase } from './helpers';
 
 const EMAIL = 'zeke@example.com';
+
+/** Open a link the server must refuse, and return the error code it answered
+ *  with. The page shows one message for both refusals, so only the answer
+ *  says which check refused it. */
+async function refusalOf(page: Page, link: string): Promise<string> {
+  const [res] = await Promise.all([
+    page.waitForResponse((r) => new URL(r.url()).pathname === '/api/auth/email/complete'),
+    page.goto(link),
+  ]);
+  expect(res.status()).toBe(401);
+  return ((await res.json()) as { error: string }).error;
+}
 
 test('a guest signs in by email link and keeps their table', async ({ page, baseURL }) => {
   // 1. Arrive as a guest and open a table against the AI, so there is
@@ -66,15 +78,31 @@ test('a used or bogus sign-in token is rejected with a plain message', async ({ 
   await expect(page.getByText(/Link sent to/)).toBeVisible();
   const link = toBase(await readSignInLink(page.request, EMAIL), baseURL!);
 
+  // The cookie that ties the link to this browser; signing in clears it.
+  const asking = (await page.context().cookies()).filter((c) => c.name.endsWith('universe_signin'));
+  expect(asking).toHaveLength(1);
+
   await page.goto(link);
   await expect(page).toHaveURL(/\/$|\/table\//, { timeout: 20_000 });
 
+  // A signed-in browser is sent home, so sign out before reusing the link.
+  await page.locator('.topnav a[href="/profile"]').click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.locator('.topnav').getByRole('link', { name: 'Sign in' })).toBeVisible();
+
+  // Put the asking cookie back: without it the server refuses this as the
+  // wrong browser, before it ever looks at the token.
+  await page.context().addCookies(asking);
+
   // Reusing the same link fails: it was consumed on first use.
-  await page.goto(link);
+  expect(await refusalOf(page, link)).toBe('invalid_or_expired_token');
   await expect(page.getByText(/invalid or has expired/i)).toBeVisible();
+  expect((await (await page.request.get('/api/me')).json()).user).toBeNull();
 
   // A made-up token fails the same way, with no oracle about validity.
-  await page.goto(`${baseURL}/signin/complete#token=nonsense`);
+  // Leave the page first: a change of fragment alone would not reload it.
+  await page.goto('/');
+  expect(await refusalOf(page, `${baseURL}/signin/complete#token=nonsense`)).toBe('invalid_or_expired_token');
   await expect(page.getByText(/invalid or has expired/i)).toBeVisible();
 });
 
@@ -90,10 +118,14 @@ test('a link opened in a browser that did not ask for it is refused and changes 
   // ...and the link is opened in another browser, which plays as a guest.
   const other = await browser.newContext();
   const otherPage = await other.newPage();
-  await otherPage.goto('/');
+  // The app makes the guest after the page loads: wait for it.
+  await Promise.all([
+    otherPage.waitForResponse((r) => new URL(r.url()).pathname === '/api/guests' && r.ok()),
+    otherPage.goto('/'),
+  ]);
   const guestBefore = (await (await otherPage.request.get('/api/me')).json()).guest;
   expect(guestBefore).toBeTruthy();
-  await otherPage.goto(link);
+  expect(await refusalOf(otherPage, link)).toBe('sign_in_wrong_browser');
   await expect(otherPage.getByText(/only in the browser where you asked for it/i)).toBeVisible();
   // The token is gone from the address bar, and that browser is still the same guest.
   expect(new URL(otherPage.url()).hash).toBe('');
