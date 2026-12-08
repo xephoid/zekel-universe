@@ -28,6 +28,16 @@ export interface AuthSessionsTable {
   /** Proof of the sign-in link that made this session (see linkProof in
    *  app.ts); null for sessions from before it was recorded. */
   link_hash?: string | null;
+  /** sha256 of the browser's id (signInOrder.ts), so a later sign-in or
+   *  sign-out there ends this session; null for sessions from before. */
+  browser_hash?: string | null;
+}
+
+/** The number of the last sign-in or sign-out in a browser (signInOrder.ts). */
+export interface SignInOrderTable {
+  browser_hash: string;
+  turn: number;
+  updated_at: string;
 }
 
 export interface GuestsTable {
@@ -192,6 +202,7 @@ export interface DB {
   auth_sessions: AuthSessionsTable;
   guests: GuestsTable;
   sign_in_links: SignInLinksTable;
+  sign_in_order: SignInOrderTable;
   friendships: FriendshipsTable;
   games: GamesTable;
   game_updates: GameUpdatesTable;

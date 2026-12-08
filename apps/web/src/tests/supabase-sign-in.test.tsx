@@ -41,6 +41,7 @@ function stubServer(opts: { providers?: string[]; complete?: number | number[] }
       const status = Array.isArray(plan) ? plan[Math.min(tries++, plan.length - 1)]! : plan;
       if (status === 0) return Promise.reject(new TypeError('network down'));
       if (status === 503) return json({ error: 'sign_in_unavailable', message: 'Sign-in is not answering. Try again in a moment.' }, 503);
+      if (status === 409) return json({ error: 'sign_in_superseded', message: 'You signed in or out in this browser after this sign-in began. Try again if you still want it.' }, 409);
       if (status === 500) return json({ error: 'sign_in_failed', message: 'That sign-in could not be saved. Start again.' }, 500);
       return status === 200 ? json({ ok: true, userId: 'u' }) : json({ error: 'sign_in_refused', message: 'That sign-in did not work. Start again.' }, status);
     }
@@ -96,6 +97,17 @@ describe('the sign-in page', () => {
 });
 
 describe('the callback page', () => {
+  it('offers to try again when a later sign-in or sign-out overtook this one (T38)', async () => {
+    stubServer({ complete: [409, 200] });
+    window.history.replaceState(null, '', '/auth/callback?code=overtaken-code');
+    renderAt('/auth/callback', <SignInCallbackPage />, '/auth/callback');
+    expect(await screen.findByText(/signed in or out in this browser/)).toBeTruthy();
+    expect(nav.reloadAt).not.toHaveBeenCalled();
+    expect(completes()).toHaveLength(1); // never retried by itself
+    fireEvent.click(screen.getByText('Try again'));
+    await waitFor(() => expect(nav.reloadAt).toHaveBeenCalled());
+  });
+
   it('sends the code once, clears the address bar and loads the next page afresh', async () => {
     stubServer();
     sessionStorage.setItem('universe:signin:next', '/tables');

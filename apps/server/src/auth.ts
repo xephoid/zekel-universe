@@ -81,6 +81,9 @@ export async function sweepExpired(db: Kysely<DB>): Promise<void> {
   const cutoff = now();
   await db.deleteFrom('sign_in_links').where('expires_at', '<', cutoff).execute();
   await db.deleteFrom('auth_sessions').where('expires_at', '<', cutoff).execute();
+  // No session made before this can still be alive.
+  await db.deleteFrom('sign_in_order')
+    .where('updated_at', '<', new Date(Date.now() - SESSION_TTL_MS).toISOString()).execute();
 }
 
 /**

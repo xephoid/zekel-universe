@@ -46,7 +46,7 @@ export function finishSignIn(code: string): Promise<void> {
       await api.completeSupabaseSignIn(code);
     } catch (e) {
       if (e instanceof ApiRequestError) {
-        throw new SignInError(e.message, e.code === 'sign_in_unavailable' || e.code === 'too_many_requests');
+        throw new SignInError(e.message, e.code === 'sign_in_unavailable' || e.code === 'too_many_requests' || e.code === 'sign_in_superseded');
       }
       throw new SignInError(UNSURE, true, true);
     }

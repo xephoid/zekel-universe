@@ -23,7 +23,7 @@ export interface DatabaseClient {
 }
 
 /** Bump when the DDL below changes in a way an existing database cannot absorb. */
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 export function parseDatabaseUrl(url: string): { dialect: DatabaseDialect; target: string } {
   const trimmed = url.trim();
@@ -68,9 +68,15 @@ const TABLES: string[] = [
     token_hash text NOT NULL,
     created_at text NOT NULL,
     expires_at text NOT NULL,
-    link_hash text
+    link_hash text,
+    browser_hash text
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS auth_sessions_token ON auth_sessions(token_hash)`,
+  `CREATE TABLE IF NOT EXISTS sign_in_order (
+    browser_hash text PRIMARY KEY,
+    turn integer NOT NULL,
+    updated_at text NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS guests (
     id text PRIMARY KEY,
     token_hash text NOT NULL,
@@ -241,6 +247,9 @@ const MIGRATIONS: Record<number, MigrationStep[]> = {
     addColumn('games', 'featured_rank', 'integer'),
     addColumn('game_updates', 'deleted_at', 'text'),
   ],
+  // A browser's sign-ins and sign-outs happen in order (T38). The
+  // sign_in_order table is new, so the CREATE TABLE list above makes it.
+  9: [addColumn('auth_sessions', 'browser_hash', 'text')],
 };
 
 async function migrate(db: Kysely<DB>): Promise<void> {

@@ -143,6 +143,9 @@ async function attempt(token: string): Promise<Outcome> {
   } catch (e) {
     const made = await madeByThisLink(token);
     if (made === true) return { ok: true };
+    // Something else happened in this browser since; the link is not used
+    // up, so the player may still choose it.
+    if (e instanceof ApiRequestError && e.code === 'sign_in_superseded') return { ok: false, retry: true, message: e.message };
     const answered = e instanceof ApiRequestError && e.status < 500;
     if (answered) {
       // A refusal is final unless an earlier try may have signed this
