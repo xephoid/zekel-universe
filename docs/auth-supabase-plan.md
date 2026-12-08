@@ -130,9 +130,10 @@ until someone restores it in the dashboard. This happened once (found
   exactly which requests it counts, and says even a few requests a day
   "isn't a guarantee". The Supabase dashboard (the project's home page or
   Reports) can show that the requests arrive, four a day. It cannot show
-  that the pause rule counts them. The only proof is time: the project
+  that the pause rule counts them. The best evidence is time: the project
   stays up through a week or more in which nobody signs in, and no warning
-  email comes. Supabase emails the project owner about a week before a
+  email comes. Even that is not proof, since something else may have
+  counted. Supabase emails the project owner about a week before a
   pause; if that email ever comes, the keep-alive is not enough.
 - **Where to see it:** the server's log. Each attempt writes
   `supabase keep-alive: ok (200, ...)`, saying which of the two answers

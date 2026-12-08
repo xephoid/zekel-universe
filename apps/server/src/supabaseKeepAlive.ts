@@ -68,7 +68,8 @@ export function keepAliveAnswer(text: string): 'graphql' | 'graphql_off' | null 
   return (errors[0] as { message?: unknown } | null)?.message === GRAPHQL_OFF_MESSAGE ? 'graphql_off' : null;
 }
 
-/** The start of an answer as text, or null when it is longer than `max`. */
+/** An answer as text, or null when it is longer than `max`: the part
+ *  already received is dropped and the rest is not read. */
 async function readBounded(res: Response, max: number): Promise<string | null> {
   if (!res.body) return '';
   const reader = res.body.getReader();
