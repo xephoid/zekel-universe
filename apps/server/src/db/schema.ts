@@ -28,6 +28,16 @@ export interface AuthSessionsTable {
   /** Proof of the sign-in link that made this session (see linkProof in
    *  app.ts); null for sessions from before it was recorded. */
   link_hash?: string | null;
+  /** sha256 of the browser's id (signInOrder.ts), so a later sign-in or
+   *  sign-out there ends this session; null for sessions from before. */
+  browser_hash?: string | null;
+}
+
+/** A number every sign-in and sign-out in a browser moves on (signInOrder.ts). */
+export interface SignInOrderTable {
+  browser_hash: string;
+  turn: number;
+  updated_at: string;
 }
 
 export interface GuestsTable {
@@ -51,6 +61,9 @@ export interface SignInLinksTable {
   /** sha256 of the nonce cookie set in the browser that asked for the
    *  link; completion must present the same nonce. */
   nonce_hash: string | null;
+  /** Where the attempt began (signInOrder.ts); null for older links. */
+  browser_hash?: string | null;
+  start_turn?: number | null;
 }
 
 export interface FriendshipsTable {
@@ -192,6 +205,7 @@ export interface DB {
   auth_sessions: AuthSessionsTable;
   guests: GuestsTable;
   sign_in_links: SignInLinksTable;
+  sign_in_order: SignInOrderTable;
   friendships: FriendshipsTable;
   games: GamesTable;
   game_updates: GameUpdatesTable;

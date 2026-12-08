@@ -1,0 +1,248 @@
+// One browser's sign-ins and sign-outs happen in order (T38; observation O2).
+// A "browser" here is a cookie jar. A request held up on the way is one sent
+// with a copy of the jar taken before a later change; an answer held up on
+// the way is one applied to the jar late. Supabase is stood in for.
+
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { sql, type Kysely } from 'kysely';
+import type { MeResponse } from '@universe/shared';
+import type { DB } from './db/schema.js';
+import { createDatabase, type DatabaseClient } from './db/index.js';
+import { ConsoleMailer } from './email.js';
+import { buildApp, type UniverseApp } from './app.js';
+import type { SupabaseService } from './supabaseAuth.js';
+import { FakeEngine } from './test-engine.js';
+
+const ORIGIN = 'http://localhost:5173';
+
+type Jar = Map<string, string>;
+type Res = Awaited<ReturnType<UniverseApp['fastify']['inject']>>;
+
+describe('the order of sign-ins and sign-outs in one browser', () => {
+  let database: DatabaseClient;
+  let db: Kysely<DB>;
+  let app: UniverseApp;
+  let mailer: ConsoleMailer;
+  let exchanges: number;
+  /** Runs while Supabase is trading a code, then is forgotten. */
+  let duringTrade: (() => Promise<unknown>) | null;
+
+  beforeEach(async () => {
+    exchanges = 0;
+    duringTrade = null;
+    // The code is the Supabase user's name.
+    const supabase: SupabaseService = {
+      authorizeUrl: () => 'https://testproject.supabase.co/auth/v1/authorize',
+      async exchange(code) {
+        exchanges++;
+        const run = duringTrade;
+        duringTrade = null;
+        await run?.();
+        return code;
+      },
+      async check(token) { return { subject: token, confirmedEmail: `${token}@example.com`, displayName: token }; },
+      async end() {},
+    };
+    database = await createDatabase(':memory:');
+    db = database.db;
+    mailer = new ConsoleMailer();
+    app = buildApp({
+      db, engine: new FakeEngine(), mailer, secretKey: 's', appOrigin: ORIGIN, allowedOrigins: [ORIGIN],
+      secureCookies: false, logger: false, supabase,
+    });
+    await app.fastify.ready();
+  });
+
+  afterEach(async () => {
+    await app.fastify.close();
+    await database.close();
+  });
+
+  const header = (jar: Jar) => [...jar].map(([k, v]) => `${k}=${v}`).join('; ');
+
+  /** The browser takes in an answer's cookies. */
+  function receive(jar: Jar, res: Res): Res {
+    for (const c of res.cookies) {
+      if (c.value === '') jar.delete(c.name);
+      else jar.set(c.name, c.value);
+    }
+    return res;
+  }
+
+  /** Send with the jar's cookies as they are now; the answer is not applied. */
+  const send = (jar: Jar, url: string, payload: object = {}) => app.fastify.inject({
+    method: 'POST', url, headers: { origin: ORIGIN, cookie: header(jar) }, payload,
+  });
+  const call = async (jar: Jar, url: string, payload: object = {}) => receive(jar, await send(jar, url, payload));
+
+  async function askLink(jar: Jar, email: string): Promise<string> {
+    expect((await call(jar, '/api/auth/email/link', { email })).statusCode).toBe(200);
+    const url = /https?:\/\/\S+/.exec(mailer.sent[mailer.sent.length - 1]!.text)![0];
+    return decodeURIComponent(url.split('#token=')[1]!);
+  }
+  const startDiscord = async (jar: Jar) =>
+    expect((await call(jar, '/api/auth/supabase/start', { provider: 'discord' })).statusCode).toBe(200);
+
+  /** Who the browser is signed in as. */
+  const who = async (jar: Jar): Promise<string | null> => {
+    const res = await app.fastify.inject({ method: 'GET', url: '/api/me', headers: { cookie: header(jar) } });
+    return (res.json() as MeResponse).user?.displayName ?? null;
+  };
+  const sessions = async () => (await db.selectFrom('auth_sessions').select('id').execute()).length;
+
+  async function signedIn(name: string): Promise<Jar> {
+    const jar: Jar = new Map();
+    const token = await askLink(jar, `${name}@example.com`);
+    expect((await call(jar, '/api/auth/email/complete', { token })).statusCode).toBe(200);
+    return jar;
+  }
+
+  /** A whole sign-in, started and finished now. */
+  async function signIn(jar: Jar, name: string): Promise<void> {
+    const token = await askLink(jar, `${name}@example.com`);
+    expect((await call(jar, '/api/auth/email/complete', { token })).statusCode).toBe(200);
+  }
+
+  type Way = { name: string; begin: (jar: Jar, who: string) => Promise<{ url: string; payload: object }> };
+  const ways: Way[] = [
+    { name: 'email link', begin: async (jar, w) => ({ url: '/api/auth/email/complete', payload: { token: await askLink(jar, `${w}@example.com`) } }) },
+    { name: 'Discord', begin: async (jar, w) => { await startDiscord(jar); return { url: '/api/auth/supabase/complete', payload: { code: w } }; } },
+  ];
+
+  for (const way of ways) {
+    describe(`a held-up ${way.name} sign-in`, () => {
+      it('is refused after a later sign-in in another tab, and sets no sign-in cookie', async () => {
+        const jar: Jar = new Map();
+        const slow = await way.begin(jar, 'slow');
+        const asSent = new Map(jar);
+        const other = ways.find((w) => w !== way)!;
+        const later = await other.begin(jar, 'later');
+        expect((await call(jar, later.url, later.payload)).statusCode).toBe(200);
+        const traded = exchanges;
+
+        const res = await call(asSent, slow.url, slow.payload);
+        expect(res.statusCode).toBe(409);
+        expect(res.json().error).toBe('sign_in_overtaken');
+        expect(res.cookies.map((c) => c.name)).not.toContain('universe_auth');
+        expect(await who(jar)).toBe('later');
+        expect(await sessions()).toBe(1);
+        expect(exchanges).toBe(traded); // the code is not spent
+      });
+
+      it('is refused after a later sign-out', async () => {
+        const jar = await signedIn('first');
+        const slow = await way.begin(jar, 'slow');
+        const asSent = new Map(jar);
+        expect((await call(jar, '/api/auth/signout')).statusCode).toBe(200);
+
+        expect((await call(asSent, slow.url, slow.payload)).statusCode).toBe(409);
+        expect(await who(jar)).toBeNull();
+        expect(await sessions()).toBe(0);
+      });
+
+      for (const [change, apply] of [
+        ['sign-in', async (jar: Jar) => {
+          const later = await ways.find((w) => w !== way)!.begin(jar, 'later');
+          expect((await call(jar, later.url, later.payload)).statusCode).toBe(200);
+        }],
+        ['sign-out', async (jar: Jar) => { await call(jar, '/api/auth/signout'); }],
+      ] as const) {
+        it(`is refused when its completion is only sent after a later ${change}`, async () => {
+          const jar = await signedIn('first');
+          const slow = await way.begin(jar, 'slow');
+          // The later change must not use up the waiting attempt's secrets.
+          const held = new Map(jar);
+          await apply(jar);
+          for (const [name, value] of held) if (/signin|oauth/.test(name)) jar.set(name, value);
+          const before = await sessions();
+          const res = await call(jar, slow.url, slow.payload);
+          expect(res.statusCode).toBe(409);
+          expect(await who(jar)).toBe(change === 'sign-in' ? 'later' : null);
+          expect(await sessions()).toBe(before);
+        });
+      }
+
+      it('is refused when a first-time browser signs out before it lands', async () => {
+        const jar: Jar = new Map();
+        const slow = await way.begin(jar, 'slow');
+        const asSent = new Map(jar);
+        await call(jar, '/api/auth/signout');
+
+        expect((await call(asSent, slow.url, slow.payload)).statusCode).toBe(409);
+        expect(await sessions()).toBe(0);
+      });
+
+      it('can be started again, which is a new choice', async () => {
+        const jar = await signedIn('first');
+        await way.begin(jar, 'slow');
+        await call(jar, '/api/auth/signout');
+        const again = await way.begin(jar, 'slow');
+        expect((await call(jar, again.url, again.payload)).statusCode).toBe(200);
+        expect(await who(jar)).toBe('slow');
+      });
+
+      for (const [change, apply] of [
+        ['sign-in', async (jar: Jar) => { await signIn(jar, 'later'); }],
+        ['sign-out', async (jar: Jar) => { await call(jar, '/api/auth/signout'); }],
+      ] as const) {
+        it(`whose answer arrives after a later ${change} signs in to nothing`, async () => {
+          const jar = await signedIn('first');
+          const slow = await way.begin(jar, 'slow');
+          const answer = await send(jar, slow.url, slow.payload); // saved; answer still on the way
+          expect(answer.statusCode).toBe(200);
+          await apply(jar);
+          receive(jar, answer);
+          expect(await who(jar)).toBeNull();
+          expect(await sessions()).toBe(change === 'sign-in' ? 1 : 0);
+        });
+      }
+    });
+  }
+
+  it('a sign-out while Supabase is trading the code stops that sign-in', async () => {
+    const jar = await signedIn('first');
+    await startDiscord(jar);
+    const asSent = new Map(jar);
+    duringTrade = () => call(jar, '/api/auth/signout');
+    const res = await call(asSent, '/api/auth/supabase/complete', { code: 'slow' });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error).toBe('sign_in_overtaken'); // the code is spent
+    expect(await who(jar)).toBeNull();
+    expect(await sessions()).toBe(0);
+    expect(await db.selectFrom('identities').select('id').where('provider', '=', 'supabase').execute()).toHaveLength(0);
+  });
+
+  it('a held-up sign-out still ends the later session: it never leaves one behind', async () => {
+    const jar = await signedIn('first');
+    const asSent = new Map(jar);
+    const token = await askLink(jar, 'later@example.com');
+    await call(jar, '/api/auth/email/complete', { token });
+    await call(jar, '/api/auth/signout'); // as the browser is now
+    await send(asSent, '/api/auth/signout'); // the old one lands last
+    expect(await who(jar)).toBeNull();
+    expect(await sessions()).toBe(0);
+  });
+
+  it('one browser never touches another', async () => {
+    const one = await signedIn('one');
+    const two = await signedIn('two');
+    await call(one, '/api/auth/signout');
+    expect(await who(two)).toBe('two');
+    expect(await sessions()).toBe(1);
+  });
+
+  it('a sign-out that fails part-way changes nothing, so it is one step', async () => {
+    const jar = await signedIn('first');
+    const before = await db.selectFrom('sign_in_order').selectAll().execute();
+    await sql.raw("CREATE TRIGGER no_delete BEFORE DELETE ON auth_sessions BEGIN SELECT RAISE(ABORT, 'no'); END").execute(db);
+    expect((await call(new Map(jar), '/api/auth/signout')).statusCode).toBe(500);
+    expect(await db.selectFrom('sign_in_order').selectAll().execute()).toEqual(before);
+    expect(await who(jar)).toBe('first');
+  });
+
+  it('a sign-out with a made-up browser id writes nothing', async () => {
+    const jar: Jar = new Map([['universe_order', 'a'.repeat(43)]]);
+    expect((await call(jar, '/api/auth/signout')).statusCode).toBe(200);
+    expect(await db.selectFrom('sign_in_order').selectAll().execute()).toHaveLength(0);
+  });
+});

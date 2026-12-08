@@ -48,8 +48,18 @@ export const SIGNIN_COOKIE = 'universe_signin';
 export const OAUTH_COOKIE = 'universe_oauth';
 /** How long a Discord or Google sign-in may take, start to finish. */
 const OAUTH_TTL_S = 10 * 60;
+/** The browser's id, for ordering its sign-ins and sign-outs (T38,
+ *  signInOrder.ts). Never cleared. */
+export const ORDER_COOKIE = 'universe_order';
+/** Where the Discord or Google sign-in in progress began (signInOrder.ts). */
+export const OAUTH_ORDER_COOKIE = 'universe_oauth_order';
+const ORDER_COOKIE_MAX_AGE_S = 365 * 24 * 60 * 60;
 const GUEST_COOKIE_MAX_AGE_S = Math.floor(GUEST_TTL_MS / 1000);
 
+import {
+  attemptValue, bumpTurn, isCurrent, newBrowserId, parseAttempt, parseBrowserId, startAttempt, takeTurn,
+  type SignInAttempt,
+} from './signInOrder.js';
 import { DESIGNERS, ZEKEL_GAMES, ZEKEL_UPDATES } from './storefront.js';
 import { isAdminUser, registerAdmin } from './admin.js';
 import type { AnalyticsConfig } from './analytics.js';
@@ -535,6 +545,32 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
     return userId;
   }
 
+  const orderCookieName = opts.secureCookies ? `__Host-${ORDER_COOKIE}` : ORDER_COOKIE;
+  const browserIdOf = (req: FastifyRequest) => parseBrowserId(req.cookies[orderCookieName]);
+  const setBrowserId = (reply: FastifyReply, id: string) => {
+    reply.setCookie(orderCookieName, id, { ...cookieOptions, maxAge: ORDER_COOKIE_MAX_AGE_S });
+  };
+  /** A sign-in starts in this browser: note where its order stands. */
+  async function beginAttempt(req: FastifyRequest, reply: FastifyReply): Promise<SignInAttempt> {
+    const id = browserIdOf(req) ?? newBrowserId();
+    setBrowserId(reply, id);
+    return startAttempt(db, id);
+  }
+  /** Whether something later has overtaken the attempt. One from before
+   *  attempts were recorded (null) is not ordered. One begun under another
+   *  id than the browser now holds (two first sign-ins started at once)
+   *  cannot be ordered against what happened since, so it is refused. */
+  async function isOvertaken(req: FastifyRequest, attempt: SignInAttempt | null): Promise<boolean> {
+    if (!attempt) return false;
+    const id = browserIdOf(req);
+    if (id && hashToken(id) !== attempt.browserHash) return true;
+    return !(await isCurrent(db, attempt));
+  }
+  const refuseOvertaken = (reply: FastifyReply) => reply.code(409).send({
+    error: 'sign_in_overtaken',
+    message: 'You signed in or out in this browser after this sign-in began. Start again if you still want it.',
+  });
+
   /** The end of every sign-in, whichever way the player proved who they
    *  are. `claim` runs first inside the transaction and returns the account
    *  to sign in to, or null to refuse (nothing is then changed). `linkHash`
@@ -547,13 +583,23 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
    *  account. A guest cookie on this request keeps its seats, its tables and
    *  its notifications: everything moves to the user. Both credentials'
    *  sockets are revoked from now, and cut at the end, so they reconnect as
-   *  the user. The auth cookie is set only once everything is written. */
+   *  the user. The auth cookie is set only once everything is written.
+   *
+   *  A sign-in started before a later sign-in or sign-out in this browser is
+   *  'overtaken' and changes nothing (signInOrder.ts). One that goes ahead
+   *  ends every session the browser has, including one whose cookie has not
+   *  arrived yet. */
   async function finishSignIn(
-    req: FastifyRequest, reply: FastifyReply, linkHash: string | null,
+    req: FastifyRequest, reply: FastifyReply, linkHash: string | null, attempt: SignInAttempt | null,
     claim: (trx: Kysely<DB>) => Promise<string | null>,
-  ): Promise<{ userId: string } | null> {
+  ): Promise<{ userId: string } | null | 'overtaken'> {
     const revocation = beginRevocation(reply);
-    let outcome: { userId: string; sessionToken: string } | null;
+    // The attempt names the browser; an older attempt takes the cookie's.
+    const heldId = browserIdOf(req);
+    const browserId = heldId ?? (attempt ? null : newBrowserId());
+    const browserHash = attempt?.browserHash ?? hashToken(browserId!);
+    let outcome: { userId: string; sessionToken: string } | null | 'overtaken';
+    const stop = new Error('sign-in stopped'); // rolls the transaction back
     try {
       const oldAuth = req.cookies[AUTH_COOKIE];
       const oldHash = oldAuth ? hashToken(oldAuth) : null;
@@ -567,14 +613,26 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
       const upgrading = guest && !guest.upgraded_to_user_id && guestExpiresAt(guest) > Date.now() ? guest : null;
       if (upgrading) revocation.add(credentialRoom({ kind: 'guest', guestId: upgrading.id }));
 
+      for (const s of await db.selectFrom('auth_sessions').select('token_hash').where('browser_hash', '=', browserHash).execute()) {
+        revocation.add(credentialRoom({ kind: 'session', tokenHash: s.token_hash }));
+      }
+
       // One transaction: the claim, ending the old session, the guest's
       // transfer and the new session all happen or none does. A failure
       // leaves everything as it was, so trying again finishes the job.
+      let stopped: null | 'overtaken' = null;
       outcome = await db.transaction().execute(async (trx) => {
+        // First, so a sign-out at the same moment waits for this or wins.
+        if (!attempt) await bumpTurn(trx, browserHash, true);
+        else if (!(await takeTurn(trx, attempt))) {
+          stopped = 'overtaken';
+          throw stop;
+        }
         const userId = await claim(trx);
-        if (!userId) return null;
+        if (!userId) throw stop;
 
         if (oldHash) await trx.deleteFrom('auth_sessions').where('token_hash', '=', oldHash).execute();
+        await trx.deleteFrom('auth_sessions').where('browser_hash', '=', browserHash).execute();
         if (upgrading) {
           // Only a guest still not upgraded moves; a concurrent upgrade won.
           const marked = await trx.updateTable('guests').set({ upgraded_to_user_id: userId })
@@ -593,13 +651,18 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
         await trx.insertInto('auth_sessions').values({
           id: newId(), user_id: userId, token_hash: hashToken(sessionToken), created_at: now(),
           expires_at: new Date(Date.now() + SESSION_TTL_MS).toISOString(), link_hash: linkHash,
+          browser_hash: browserHash,
         }).execute();
         return { userId, sessionToken };
+      }).catch((e: unknown) => {
+        if (e === stop) return stopped;
+        throw e;
       });
     } finally {
       revocation.settled();
     }
-    if (!outcome) return null;
+    if (!outcome || outcome === 'overtaken') return outcome;
+    if (browserId) setBrowserId(reply, browserId);
     reply.setCookie(AUTH_COOKIE, outcome.sessionToken, { ...cookieOptions, maxAge: Math.floor(SESSION_TTL_MS / 1000) });
     return { userId: outcome.userId };
   }
@@ -617,7 +680,7 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
     // One nonce per browser: asking twice keeps the first link working.
     const held = req.cookies[signinCookieName];
     const nonce = isWellFormedNonce(held) ? held : newToken();
-    const token = await issueSignInLink(db, email, nonce);
+    const token = await issueSignInLink(db, email, nonce, await beginAttempt(req, reply));
     reply.setCookie(signinCookieName, nonce, { ...signinCookieOptions, maxAge: Math.floor(LINK_TTL_MS / 1000) });
     const url = `${opts.appOrigin}/signin/complete#token=${encodeURIComponent(token)}`;
     await opts.mailer.send({
@@ -643,16 +706,18 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
     }
     // Refused links are decided by a read, before anything is marked or
     // written: a refusal changes nothing and leaves every socket alone.
-    const email = token ? await peekSignInLink(db, token, nonce) : null;
-    if (!email) return reply.code(401).send({ error: 'invalid_or_expired_token' });
+    const link = token ? await peekSignInLink(db, token, nonce) : null;
+    if (!link) return reply.code(401).send({ error: 'invalid_or_expired_token' });
+    if (await isOvertaken(req, link.attempt)) return refuseOvertaken(reply);
 
-    const outcome = await finishSignIn(req, reply, linkProof(token), async (trx) => {
+    const outcome = await finishSignIn(req, reply, linkProof(token), link.attempt, async (trx) => {
       const consumed = await consumeSignInLink(trx, token, nonce);
       if (!consumed) return null; // used or expired since the read above
       // The nonce is spent: this browser's other pending links go with it.
       await trx.deleteFrom('sign_in_links').where('nonce_hash', '=', hashToken(nonce)).execute();
       return findOrCreateEmailUser(trx, consumed);
     });
+    if (outcome === 'overtaken') return refuseOvertaken(reply);
     // A failed completion keeps this browser's nonce, so the same link can
     // be tried again.
     if (!outcome) return reply.code(401).send({ error: 'invalid_or_expired_token' });
@@ -666,6 +731,7 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
   }));
 
   const oauthCookieName = opts.secureCookies ? `__Host-${OAUTH_COOKIE}` : OAUTH_COOKIE;
+  const oauthOrderCookieName = opts.secureCookies ? `__Host-${OAUTH_ORDER_COOKIE}` : OAUTH_ORDER_COOKIE;
   const oauthRefused = (reply: FastifyReply) =>
     reply.code(401).send({ error: 'sign_in_refused', message: 'That sign-in did not work. Start again.' });
   const oauthUnavailable = (reply: FastifyReply) =>
@@ -693,6 +759,8 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
     const body = (req.body ?? {}) as { provider?: unknown };
     if (!isSignInProvider(body.provider)) return reply.code(400).send({ error: 'unknown_provider' });
     const { verifier, challenge } = newPkcePair();
+    const attempt = await beginAttempt(req, reply);
+    reply.setCookie(oauthOrderCookieName, attemptValue(attempt), { ...cookieOptions, path: '/', maxAge: OAUTH_TTL_S });
     reply.setCookie(oauthCookieName, verifier, { ...cookieOptions, path: '/', maxAge: OAUTH_TTL_S });
     return { url: opts.supabase.authorizeUrl(body.provider, `${opts.appOrigin}/auth/callback`, challenge) };
   });
@@ -721,6 +789,9 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
     }
     const code = codeOf(req.body);
     if (!code) return oauthRefused(reply);
+    // Before the trade, so an overtaken sign-in does not spend its code.
+    const attempt = parseAttempt(req.cookies[oauthOrderCookieName]);
+    if (await isOvertaken(req, attempt)) return refuseOvertaken(reply);
     const supabase = opts.supabase;
     const reason = (e: unknown) => (e instanceof SupabaseTokenError ? e.reason : 'error');
     let token: string;
@@ -739,14 +810,15 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
         req.log.warn({ reason: reason(e) }, 'supabase sign-in refused at the check');
         return oauthRefused(reply);
       }
-      let outcome: { userId: string } | null;
+      let outcome: { userId: string } | null | 'overtaken';
       try {
-        outcome = await finishSignIn(req, reply, null, (trx) => findOrCreateSupabaseUser(trx, who));
+        outcome = await finishSignIn(req, reply, null, attempt, (trx) => findOrCreateSupabaseUser(trx, who));
       } catch (e) {
         // Nothing was written (one transaction), and the code is spent.
         req.log.error({ err: e }, 'supabase sign-in failed to save');
         return reply.code(500).send({ error: 'sign_in_failed', message: 'That sign-in could not be saved. Start again.' });
       }
+      if (outcome === 'overtaken') return refuseOvertaken(reply);
       if (!outcome) return oauthRefused(reply);
       return { ok: true, userId: outcome.userId };
     } finally {
@@ -784,6 +856,12 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
     // The guest cookie that was upgraded into this account is spent too. A
     // guest cookie that was not upgraded is ended on the server as well: the
     // browser is told to forget it, so nobody should still be using it.
+    //
+    // A sign-out is never refused for being late. It ends every session the
+    // browser has and moves its number on, so a sign-in started before it is
+    // refused and one whose answer is still on the way no longer works. All
+    // in one transaction: a later sign-in comes wholly before or after.
+    const browserId = browserIdOf(req);
     const revocation = beginRevocation(reply);
     try {
       const token = req.cookies[AUTH_COOKIE];
@@ -795,10 +873,28 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
           .where('token_hash', '=', hashToken(guestToken)).executeTakeFirst()
         : undefined;
       if (guest) revocation.add(credentialRoom({ kind: 'guest', guestId: guest.id }));
-      if (tokenHash) await db.deleteFrom('auth_sessions').where('token_hash', '=', tokenHash).execute();
-      if (guest && !guest.upgraded_to_user_id) {
-        await db.updateTable('guests').set({ expires_at: now() }).where('id', '=', guest.id).execute();
+      const session = tokenHash
+        ? await db.selectFrom('auth_sessions').select('browser_hash').where('token_hash', '=', tokenHash).executeTakeFirst()
+        : undefined;
+      const browsers = [...new Set([browserId ? hashToken(browserId) : null, session?.browser_hash ?? null])]
+        .filter((h): h is string => !!h).sort();
+      for (const hash of browsers) {
+        for (const s of await db.selectFrom('auth_sessions').select('token_hash').where('browser_hash', '=', hash).execute()) {
+          revocation.add(credentialRoom({ kind: 'session', tokenHash: s.token_hash }));
+        }
       }
+      await db.transaction().execute(async (trx) => {
+        // The numbers first, which holds back a sign-in until this is done.
+        for (const hash of browsers) await bumpTurn(trx, hash);
+        if (tokenHash) await trx.deleteFrom('auth_sessions').where('token_hash', '=', tokenHash).execute();
+        for (const hash of browsers) {
+          const ended = await trx.deleteFrom('auth_sessions').where('browser_hash', '=', hash).returning('token_hash').execute();
+          for (const s of ended) revocation.add(credentialRoom({ kind: 'session', tokenHash: s.token_hash }));
+        }
+        if (guest && !guest.upgraded_to_user_id) {
+          await trx.updateTable('guests').set({ expires_at: now() }).where('id', '=', guest.id).execute();
+        }
+      });
     } finally {
       revocation.settled();
     }
