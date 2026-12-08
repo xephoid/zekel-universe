@@ -11,9 +11,15 @@
 //
 // The request is a GraphQL query for nothing (`{ __typename }`). Supabase's
 // data API answers it by calling a function in the database as the public
-// role, whether or not GraphQL is switched on, so it needs no table and
-// reads no data. Supabase does not say which requests it counts; this is the
-// one most likely to, and docs/auth-supabase-plan.md says how to check.
+// role, so it needs no table and reads no data. With GraphQL switched on the
+// function answers the query; with it switched off, a stand-in function in
+// the database answers "pg_graphql extension is not enabled." Either answer
+// came out of the database, which is the point, so both count as success.
+// Any other answer is a failure, whatever its status.
+//
+// Supabase does not say which requests it counts; this is the one most
+// likely to, and docs/auth-supabase-plan.md says what can and cannot be
+// checked.
 //
 // Every attempt is logged. The key is never logged, nor anything Supabase
 // sends back.
@@ -23,10 +29,17 @@ export const KEEP_ALIVE_EVERY_MS = 6 * 60 * 60 * 1000;
 
 const KEEP_ALIVE_PATH = '/graphql/v1';
 const KEEP_ALIVE_BODY = JSON.stringify({ query: '{ __typename }' });
+/** Both expected answers are under 100 bytes. */
+const MAX_ANSWER_BYTES = 4096;
+/** What the database's stand-in function says when GraphQL is off. */
+const GRAPHQL_OFF_MESSAGE = 'pg_graphql extension is not enabled.';
 
 export type KeepAliveResult =
-  | { ok: true; status: number }
-  /** `reason` is a short code: `status_<n>`, `unreachable` or `timeout`. */
+  /** `answer`: GraphQL answered the query, or the database's stand-in
+   *  function said GraphQL is off. */
+  | { ok: true; status: number; answer: 'graphql' | 'graphql_off' }
+  /** `reason` is a short code: `status_<n>`, `unreachable`, `timeout`,
+   *  `unreadable_answer` or `unexpected_answer`. */
   | { ok: false; reason: string };
 
 export interface KeepAliveOptions {
@@ -36,6 +49,47 @@ export interface KeepAliveOptions {
   publishableKey: string;
   /** Tests pass their own; otherwise fetch. */
   fetchFn?: typeof fetch;
+  /** How long to wait for the whole answer. */
+  timeoutMs?: number;
+}
+
+/** Which of the two expected answers this is, or null. */
+export function keepAliveAnswer(text: string): 'graphql' | 'graphql_off' | null {
+  let body: unknown;
+  try { body = JSON.parse(text); } catch { return null; }
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
+  const { data, errors } = body as { data?: unknown; errors?: unknown };
+  if (errors === undefined || errors === null) {
+    const typename = (data as { __typename?: unknown } | null | undefined)?.__typename;
+    return typeof typename === 'string' && typename !== '' ? 'graphql' : null;
+  }
+  if (data !== undefined && data !== null) return null;
+  if (!Array.isArray(errors) || errors.length !== 1) return null;
+  return (errors[0] as { message?: unknown } | null)?.message === GRAPHQL_OFF_MESSAGE ? 'graphql_off' : null;
+}
+
+/** The start of an answer as text, or null when it is longer than `max`. */
+async function readBounded(res: Response, max: number): Promise<string | null> {
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+function failureOf(e: unknown): KeepAliveResult {
+  const name = (e as { name?: unknown } | null)?.name;
+  return { ok: false, reason: name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'unreachable' };
 }
 
 /** One keep-alive request. Never throws. */
@@ -49,15 +103,24 @@ export async function pingSupabase(opts: KeepAliveOptions): Promise<KeepAliveRes
       body: KEEP_ALIVE_BODY,
       // Never follow a redirect: the key goes to the project and nowhere else.
       redirect: 'error',
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000),
     });
   } catch (e) {
-    const name = (e as { name?: unknown } | null)?.name;
-    return { ok: false, reason: name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'unreachable' };
+    return failureOf(e);
   }
-  // The answer itself is not needed.
-  await res.body?.cancel().catch(() => undefined);
-  return res.ok ? { ok: true, status: res.status } : { ok: false, reason: `status_${res.status}` };
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => undefined);
+    return { ok: false, reason: `status_${res.status}` };
+  }
+  let text: string | null;
+  try {
+    text = await readBounded(res, MAX_ANSWER_BYTES);
+  } catch (e) {
+    const failure = failureOf(e);
+    return failure.ok === false && failure.reason === 'timeout' ? failure : { ok: false, reason: 'unreadable_answer' };
+  }
+  const answer = text === null ? null : keepAliveAnswer(text);
+  return answer ? { ok: true, status: res.status, answer } : { ok: false, reason: 'unexpected_answer' };
 }
 
 /** The part of the server's logger the keep-alive uses. */
@@ -91,13 +154,15 @@ export function startSupabaseKeepAlive(opts: {
     try {
       const result = await pingSupabase({ ...supabase, fetchFn: opts.fetchFn });
       if (result.ok) {
-        log.info(`supabase keep-alive: ok (${result.status})`);
+        log.info(`supabase keep-alive: ok (${result.status}, ${result.answer === 'graphql' ? 'graphql answered' : 'graphql is off, the database answered'})`);
       } else {
         log.error(
           `supabase keep-alive: FAILED (${result.reason}). Sign-in with Discord and Google may be down; ` +
           'if this repeats, open the Supabase dashboard and see whether the project is paused.',
         );
       }
+    } catch {
+      // Only a logger that throws gets here; there is nowhere left to say so.
     } finally {
       busy = false;
     }

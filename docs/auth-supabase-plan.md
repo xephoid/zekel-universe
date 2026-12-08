@@ -120,20 +120,25 @@ until someone restores it in the dashboard. This happened once (found
 - **Which request:** a GraphQL query for nothing, `POST /graphql/v1` with
   `{ __typename }`. Supabase's guide says what counts is "user database
   activity", and that "a few user requests to the database each day" is
-  typically enough. This request runs in the project's database as the
-  public role, needs no table, and reads no data. It works whether or not
-  GraphQL is switched on in the project.
-- **Not confirmed:** Supabase does not say exactly which requests it counts,
-  and says even a few requests a day "isn't a guarantee". Whether this
-  request counts can only be seen from Supabase's side. To check: in the
-  Supabase dashboard, open the project's home page or Reports and look for
-  requests (Data API or Database) four times a day. Supabase also emails
-  the project owner about a week before a pause; if that email ever comes,
-  the keep-alive is not enough.
+  typically enough. This request runs a function in the project's database
+  as the public role, needs no table, and reads no data. With GraphQL
+  switched off in the project (as it is today) a stand-in function in the
+  database answers "pg_graphql extension is not enabled."; that answer also
+  came out of the database, so the server takes it as success. Any other
+  answer is logged as a failure.
+- **Not confirmed, and cannot be from outside:** Supabase does not say
+  exactly which requests it counts, and says even a few requests a day
+  "isn't a guarantee". The Supabase dashboard (the project's home page or
+  Reports) can show that the requests arrive, four a day. It cannot show
+  that the pause rule counts them. The only proof is time: the project
+  stays up through a week or more in which nobody signs in, and no warning
+  email comes. Supabase emails the project owner about a week before a
+  pause; if that email ever comes, the keep-alive is not enough.
 - **Where to see it:** the server's log. Each attempt writes
-  `supabase keep-alive: ok (200)`, or an error line starting
-  `supabase keep-alive: FAILED` with a short reason (`unreachable`,
-  `timeout`, or `status_` and a number). The key is never logged.
+  `supabase keep-alive: ok (200, ...)`, saying which of the two answers
+  came, or an error line starting `supabase keep-alive: FAILED` with a short
+  reason (`unreachable`, `timeout`, `unexpected_answer`, `unreadable_answer`,
+  or `status_` and a number). The key is never logged.
 - **Why in the server:** production runs on a paid Render plan that does not
   sleep, and a restart sends a request at once. Every server set up for
   Supabase sends its own, staging too.
