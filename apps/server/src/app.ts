@@ -6,6 +6,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import fastifyCookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { isIP } from 'node:net';
 import path from 'node:path';
 import type { Server as SocketServer, Socket } from 'socket.io';
@@ -18,7 +19,7 @@ import { SOCKET_EVENTS } from '@universe/shared';
 import { EngineError } from '@universe/engine-client';
 
 import type { DB } from './db/schema.js';
-import { parseJson } from './db/index.js';
+import { assignFirstTwo, parseJson } from './db/index.js';
 import { newId, newToken, hashToken, now, type Principal } from './identity.js';
 import {
   consumeSignInLink, peekSignInLink, GUEST_TTL_MS, guestExpiresAt, isWellFormedNonce, issueSignInLink, LINK_TTL_MS, RateLimiter,
@@ -52,6 +53,7 @@ const GUEST_COOKIE_MAX_AGE_S = Math.floor(GUEST_TTL_MS / 1000);
 import { DESIGNERS, ZEKEL_GAMES, ZEKEL_UPDATES } from './storefront.js';
 import { isAdminUser, registerAdmin } from './admin.js';
 import type { AnalyticsConfig } from './analytics.js';
+import { renderIndexHtml, robotsTxt, sitemapXml, type SeoGame } from './seo.js';
 
 export interface BuildAppOptions {
   db: Kysely<DB>;
@@ -1097,48 +1099,56 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
       const have = await db.selectFrom('designers').select('slug').where('slug', '=', d.slug).executeTakeFirst();
       if (!have) await db.insertInto('designers').values({ slug: d.slug, name: d.name, bio: d.bio, avatar_image: null }).execute();
     }
-    for (const g of listed.games) {
-      const playerCount = g.min_players === g.max_players
-        ? String(g.min_players)
-        : `${g.min_players}–${g.max_players}`;
-      const existing = await db.selectFrom('games').select(['engine_game_id', 'designer_slug'])
-        .where('engine_game_id', '=', g.game_id).executeTakeFirst();
-      const shared = {
-        player_count: playerCount,
-        min_players: g.min_players,
-        max_players: g.max_players,
-        supports_ai: g.supports_ai ? 1 : 0,
-      };
-      const own = ZEKEL_GAMES[g.game_id];
-      const designerName = own ? DESIGNERS[own.designer]?.name ?? '' : '';
-      if (existing) {
-        await db.updateTable('games').set({
-          ...shared,
-          // A row from before schema 8 has no designer slug, cover focus or
-          // screenshots yet; it takes the seed's once.
-          ...(own && existing.designer_slug == null
-            ? { designer_slug: own.designer, cover_focus: own.coverFocus ?? null, screenshots: JSON.stringify(own.screenshots) }
-            : {}),
-        }).where('engine_game_id', '=', g.game_id).execute();
-      } else {
-        await db.insertInto('games').values({
-          engine_game_id: g.game_id,
-          name: g.name ?? g.game_id,
-          ...shared,
-          designer_name: designerName,
-          designer_slug: own?.designer ?? null,
-          play_time: own?.playTime ?? '',
-          tags: JSON.stringify(own?.tags ?? []),
-          cover_image: own?.coverImage ?? null,
-          cover_focus: own?.coverFocus ?? null,
-          screenshots: JSON.stringify(own?.screenshots ?? []),
-          featured_rank: null,
-          description: own?.description ?? g.description ?? '',
-          rules_url: null,
-          visibility: 'public',
-        }).execute();
+    // The games' rows and, on a brand-new database, its first two featured
+    // places go in one transaction: a crash part-way leaves the table empty,
+    // so the next start is a first fill again and the places are not lost.
+    await db.transaction().execute(async (trx) => {
+      const firstFill = !(await trx.selectFrom('games').select('engine_game_id').executeTakeFirst());
+      for (const g of listed.games) {
+        const playerCount = g.min_players === g.max_players
+          ? String(g.min_players)
+          : `${g.min_players}–${g.max_players}`;
+        const existing = await trx.selectFrom('games').select(['engine_game_id', 'designer_slug'])
+          .where('engine_game_id', '=', g.game_id).executeTakeFirst();
+        const shared = {
+          player_count: playerCount,
+          min_players: g.min_players,
+          max_players: g.max_players,
+          supports_ai: g.supports_ai ? 1 : 0,
+        };
+        const own = ZEKEL_GAMES[g.game_id];
+        const designerName = own ? DESIGNERS[own.designer]?.name ?? '' : '';
+        if (existing) {
+          await trx.updateTable('games').set({
+            ...shared,
+            // A row from before schema 8 has no designer slug, cover focus or
+            // screenshots yet; it takes the seed's once.
+            ...(own && existing.designer_slug == null
+              ? { designer_slug: own.designer, cover_focus: own.coverFocus ?? null, screenshots: JSON.stringify(own.screenshots) }
+              : {}),
+          }).where('engine_game_id', '=', g.game_id).execute();
+        } else {
+          await trx.insertInto('games').values({
+            engine_game_id: g.game_id,
+            name: g.name ?? g.game_id,
+            ...shared,
+            designer_name: designerName,
+            designer_slug: own?.designer ?? null,
+            play_time: own?.playTime ?? '',
+            tags: JSON.stringify(own?.tags ?? []),
+            cover_image: own?.coverImage ?? null,
+            cover_focus: own?.coverFocus ?? null,
+            screenshots: JSON.stringify(own?.screenshots ?? []),
+            featured_rank: null,
+            description: own?.description ?? g.description ?? '',
+            rules_url: null,
+            visibility: 'public',
+          }).execute();
+        }
       }
-    }
+      // A brand-new database starts with two featured games; see assignFirstTwo.
+      if (firstFill) await assignFirstTwo(trx);
+    });
     // The designer's posts, once each: a post an admin removed keeps its
     // row (deleted_at), so it is never posted again. A game the engine no
     // longer lists keeps no posts.
@@ -1754,13 +1764,84 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
   // one configuration that served the app was the one configuration that
   // could not sign in, and the browser specs got a 404 for every page.
   const webDist = path.resolve(import.meta.dirname, '../../web/dist');
+
+  // ---- search and link previews (seo.ts) ------------------------------------------
+
+  const startedAt = Date.now();
+  /** The catalog as the page tags, sitemap and schema.org data need it. A
+   *  game's lastmod is its newest designer post's date. A cover drawn as SVG
+   *  (which link previews do not show) is shared as the PNG beside it when
+   *  the build has one. Kept for a minute, so a stream of page loads does not
+   *  read the database on each one; an admin edit shows within a minute. */
+  let seoCache: { at: number; games: Promise<SeoGame[]> } | null = null;
+  function seoGames(): Promise<SeoGame[]> {
+    if (seoCache && Date.now() - seoCache.at < 60_000) return seoCache.games;
+    const games = readSeoGames();
+    seoCache = { at: Date.now(), games };
+    games.catch(() => { if (seoCache?.games === games) seoCache = null; });
+    return games;
+  }
+  async function readSeoGames(): Promise<SeoGame[]> {
+    const [games, posted] = await Promise.all([
+      catalog(),
+      db.selectFrom('game_updates').select(['game_id', 'posted_at'])
+        .where('deleted_at', 'is', null).execute(),
+    ]);
+    const newest = new Map<string, string>();
+    for (const u of posted) {
+      if ((newest.get(u.game_id) ?? '') < u.posted_at) newest.set(u.game_id, u.posted_at);
+    }
+    const fallback = new Date(startedAt).toISOString().slice(0, 10);
+    return games.map((g) => {
+      let image = g.coverImage;
+      if (image && /\.svg$/i.test(image)) {
+        const png = image.replace(/\.svg$/i, '.png');
+        image = existsSync(path.join(webDist, png)) ? png : null;
+      }
+      return {
+        id: g.engineGameId,
+        name: g.name,
+        description: g.description,
+        minPlayers: g.minPlayers,
+        maxPlayers: g.maxPlayers,
+        playTime: g.playTime,
+        tags: g.tags,
+        image,
+        designerName: g.designerName,
+        listed: g.visibility === 'public',
+        lastmod: (newest.get(g.engineGameId) ?? fallback).slice(0, 10),
+      };
+    });
+  }
+
+  app.get('/robots.txt', async (_req, reply) => {
+    return reply.type('text/plain; charset=utf-8').send(robotsTxt());
+  });
+
+  app.get('/sitemap.xml', async (_req, reply) => {
+    return reply.type('application/xml; charset=utf-8').send(sitemapXml(await seoGames()));
+  });
+
   if (existsSync(webDist)) {
-    void app.register(fastifyStatic, { root: webDist });
-    // Client-side routing: any GET that is not /api/* gets index.html back.
-    app.setNotFoundHandler((req: FastifyRequest, reply: FastifyReply) => {
-      if (req.method === 'GET' && !isApiRequest(req)) {
+    // index.html with the title, description, link-preview tags and
+    // schema.org data for the path, so a crawler that runs no script still
+    // reads them.
+    const appPage = async (req: FastifyRequest, reply: FastifyReply) => {
+      try {
+        const html = await readFile(path.join(webDist, 'index.html'), 'utf8');
+        const page = renderIndexHtml(html, req.url, await seoGames());
+        return reply.type('text/html; charset=utf-8').header('Cache-Control', 'no-cache').send(page);
+      } catch (err) {
+        req.log.warn(`page tags skipped: ${(err as Error).message}`);
         return reply.sendFile('index.html');
       }
+    };
+    // `index: false`: the home page comes from appPage too, not the bare file.
+    void app.register(fastifyStatic, { root: webDist, index: false });
+    app.get('/', appPage);
+    // Client-side routing: any GET that is not /api/* gets the app page.
+    app.setNotFoundHandler(async (req: FastifyRequest, reply: FastifyReply) => {
+      if (req.method === 'GET' && !isApiRequest(req)) return appPage(req, reply);
       return reply.status(404).send({ error: 'not_found' });
     });
   }

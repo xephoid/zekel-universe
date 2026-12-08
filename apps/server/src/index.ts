@@ -6,6 +6,7 @@ import { EngineClient } from '@universe/engine-client';
 import { ConsoleMailer, ResendMailer } from './email.js';
 import { buildApp } from './app.js';
 import { supabaseService } from './supabaseAuth.js';
+import { startSupabaseKeepAlive } from './supabaseKeepAlive.js';
 import { createSocketServer } from './sockets.js';
 
 async function main(): Promise<void> {
@@ -55,7 +56,13 @@ async function main(): Promise<void> {
 
   await app.fastify.listen({ port: config.port, host: config.host });
 
+  // A free-plan Supabase project is paused after a week with too little use;
+  // ask it something small now and every six hours (supabaseKeepAlive.ts).
+  // Nothing happens when Supabase is not set up.
+  const keepAlive = startSupabaseKeepAlive({ supabase: config.supabase, log: app.fastify.log });
+
   const shutdown = async () => {
+    keepAlive?.stop();
     await app.fastify.close();
     await engine.close();
     await database.close();
