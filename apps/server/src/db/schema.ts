@@ -33,7 +33,7 @@ export interface AuthSessionsTable {
   browser_hash?: string | null;
 }
 
-/** The number of the last sign-in or sign-out in a browser (signInOrder.ts). */
+/** A number every sign-in and sign-out in a browser moves on (signInOrder.ts). */
 export interface SignInOrderTable {
   browser_hash: string;
   turn: number;
@@ -61,6 +61,9 @@ export interface SignInLinksTable {
   /** sha256 of the nonce cookie set in the browser that asked for the
    *  link; completion must present the same nonce. */
   nonce_hash: string | null;
+  /** Where the attempt began (signInOrder.ts); null for older links. */
+  browser_hash?: string | null;
+  start_turn?: number | null;
 }
 
 export interface FriendshipsTable {

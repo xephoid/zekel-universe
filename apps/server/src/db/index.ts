@@ -92,7 +92,9 @@ const TABLES: string[] = [
     email text NOT NULL,
     created_at text NOT NULL,
     expires_at text NOT NULL,
-    nonce_hash text
+    nonce_hash text,
+    browser_hash text,
+    start_turn integer
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS sign_in_links_token ON sign_in_links(token_hash)`,
   `CREATE TABLE IF NOT EXISTS friendships (
@@ -249,7 +251,11 @@ const MIGRATIONS: Record<number, MigrationStep[]> = {
   ],
   // A browser's sign-ins and sign-outs happen in order (T38). The
   // sign_in_order table is new, so the CREATE TABLE list above makes it.
-  9: [addColumn('auth_sessions', 'browser_hash', 'text')],
+  9: [
+    addColumn('auth_sessions', 'browser_hash', 'text'),
+    addColumn('sign_in_links', 'browser_hash', 'text'),
+    addColumn('sign_in_links', 'start_turn', 'integer'),
+  ],
 };
 
 async function migrate(db: Kysely<DB>): Promise<void> {

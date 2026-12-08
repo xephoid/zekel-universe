@@ -146,7 +146,7 @@ describe.skipIf(!PG)('postgres', () => {
     const database = await createDatabase(PG!);
     const { db } = database;
     // Fresh tables for this run.
-    for (const t of ['notifications', 'table_events', 'invites', 'seats', 'tables', 'game_updates', 'games', 'designers', 'media', 'friendships', 'sign_in_links', 'guests', 'auth_sessions', 'identities', 'users', 'schema_version']) {
+    for (const t of ['notifications', 'table_events', 'invites', 'seats', 'tables', 'game_updates', 'games', 'designers', 'media', 'friendships', 'sign_in_links', 'sign_in_order', 'guests', 'auth_sessions', 'identities', 'users', 'schema_version']) {
       await sql.raw(`DROP TABLE IF EXISTS ${t} CASCADE`).execute(db);
     }
     await database.close();

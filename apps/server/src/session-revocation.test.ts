@@ -794,12 +794,14 @@ describe('sign-in binding and socket revocation', () => {
     return () => (app.realtime as unknown as { broadcast: (t: string, e: unknown) => void }).broadcast(tableId, event);
   }
 
-  it('sign-out held right after its session delete: the socket hears no event, then is cut', async () => {
+  it('sign-out held part way: the socket hears no event, then is cut', async () => {
     const auth = await signIn('p@example.com');
     const tableId = await aiTable(auth);
     const s = await seated(auth, tableId);
     const sent = serverSends(s);
-    const held = inject.pauseAfter('delete:auth_sessions');
+    // Revoked, and not yet inside sign-out's transaction (which would hold
+    // SQLite's one connection).
+    const held = inject.pauseAfter('select:auth_sessions');
     const cut = disconnected(s);
     const out = post('/api/auth/signout', auth);
     await held.reached;
@@ -1097,7 +1099,9 @@ describe('sign-in binding and socket revocation', () => {
     mine.emit('move', { tableId, seat: 0, move: { type: 'pass', marker: 'queued' } }, (a: unknown) => mineAcks.push(a));
     await queued;
 
-    const held = inject.pauseAfter('delete:auth_sessions');
+    // Revoked, and not yet inside sign-out's transaction (which would hold
+    // SQLite's one connection).
+    const held = inject.pauseAfter('select:auth_sessions');
     const out = post('/api/auth/signout', auth);
     await held.reached;
     release();
@@ -1529,7 +1533,9 @@ describe('sign-in binding and socket revocation', () => {
     const log = recordAcks();
     log.substitute = (body) => ({ ...(body as object), legalMoves: [{ move: { type: 'pass' } }] });
     // Revoked but still connected: the sign-out's reply is held open.
-    const held = inject.pauseAfter('delete:auth_sessions');
+    // Revoked, and not yet inside sign-out's transaction (which would hold
+    // SQLite's one connection).
+    const held = inject.pauseAfter('select:auth_sessions');
     const out = post('/api/auth/signout', auth);
     await held.reached;
     const got = await new Promise<unknown>((r) => s.emit('move', { tableId, seat: 0, move: { type: 'pass' } }, r));

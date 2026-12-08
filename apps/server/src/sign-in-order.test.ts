@@ -4,7 +4,7 @@
 // the way is one applied to the jar late. Supabase is stood in for.
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import type { MeResponse } from '@universe/shared';
 import type { DB } from './db/schema.js';
 import { createDatabase, type DatabaseClient } from './db/index.js';
@@ -97,6 +97,12 @@ describe('the order of sign-ins and sign-outs in one browser', () => {
     return jar;
   }
 
+  /** A whole sign-in, started and finished now. */
+  async function signIn(jar: Jar, name: string): Promise<void> {
+    const token = await askLink(jar, `${name}@example.com`);
+    expect((await call(jar, '/api/auth/email/complete', { token })).statusCode).toBe(200);
+  }
+
   type Way = { name: string; begin: (jar: Jar, who: string) => Promise<{ url: string; payload: object }> };
   const ways: Way[] = [
     { name: 'email link', begin: async (jar, w) => ({ url: '/api/auth/email/complete', payload: { token: await askLink(jar, `${w}@example.com`) } }) },
@@ -116,7 +122,7 @@ describe('the order of sign-ins and sign-outs in one browser', () => {
 
         const res = await call(asSent, slow.url, slow.payload);
         expect(res.statusCode).toBe(409);
-        expect(res.json().error).toBe('sign_in_superseded');
+        expect(res.json().error).toBe('sign_in_overtaken');
         expect(res.cookies.map((c) => c.name)).not.toContain('universe_auth');
         expect(await who(jar)).toBe('later');
         expect(await sessions()).toBe(1);
@@ -134,24 +140,49 @@ describe('the order of sign-ins and sign-outs in one browser', () => {
         expect(await sessions()).toBe(0);
       });
 
-      it('works when the player tries again, which is a new choice', async () => {
-        const jar = await signedIn('first');
+      for (const [change, apply] of [
+        ['sign-in', async (jar: Jar) => {
+          const later = await ways.find((w) => w !== way)!.begin(jar, 'later');
+          expect((await call(jar, later.url, later.payload)).statusCode).toBe(200);
+        }],
+        ['sign-out', async (jar: Jar) => { await call(jar, '/api/auth/signout'); }],
+      ] as const) {
+        it(`is refused when its completion is only sent after a later ${change}`, async () => {
+          const jar = await signedIn('first');
+          const slow = await way.begin(jar, 'slow');
+          // The later change must not use up the waiting attempt's secrets.
+          const held = new Map(jar);
+          await apply(jar);
+          for (const [name, value] of held) if (/signin|oauth/.test(name)) jar.set(name, value);
+          const before = await sessions();
+          const res = await call(jar, slow.url, slow.payload);
+          expect(res.statusCode).toBe(409);
+          expect(await who(jar)).toBe(change === 'sign-in' ? 'later' : null);
+          expect(await sessions()).toBe(before);
+        });
+      }
+
+      it('is refused when a first-time browser signs out before it lands', async () => {
+        const jar: Jar = new Map();
         const slow = await way.begin(jar, 'slow');
         const asSent = new Map(jar);
         await call(jar, '/api/auth/signout');
-        const refused = receive(jar, await send(asSent, slow.url, slow.payload));
-        expect(refused.statusCode).toBe(409);
-        expect((await call(jar, slow.url, slow.payload)).statusCode).toBe(200);
+
+        expect((await call(asSent, slow.url, slow.payload)).statusCode).toBe(409);
+        expect(await sessions()).toBe(0);
+      });
+
+      it('can be started again, which is a new choice', async () => {
+        const jar = await signedIn('first');
+        await way.begin(jar, 'slow');
+        await call(jar, '/api/auth/signout');
+        const again = await way.begin(jar, 'slow');
+        expect((await call(jar, again.url, again.payload)).statusCode).toBe(200);
         expect(await who(jar)).toBe('slow');
       });
 
       for (const [change, apply] of [
-        ['sign-in', async (jar: Jar) => {
-          const token = await askLink(jar, 'later@example.com');
-          // First try carries the old place in line: refused, then accepted.
-          const first = await call(jar, '/api/auth/email/complete', { token });
-          if (first.statusCode === 409) await call(jar, '/api/auth/email/complete', { token });
-        }],
+        ['sign-in', async (jar: Jar) => { await signIn(jar, 'later'); }],
         ['sign-out', async (jar: Jar) => { await call(jar, '/api/auth/signout'); }],
       ] as const) {
         it(`whose answer arrives after a later ${change} signs in to nothing`, async () => {
@@ -200,8 +231,17 @@ describe('the order of sign-ins and sign-outs in one browser', () => {
     expect(await sessions()).toBe(1);
   });
 
-  it('a sign-out with a made-up place in line writes nothing', async () => {
-    const jar: Jar = new Map([['universe_order', `${'a'.repeat(43)}.0`]]);
+  it('a sign-out that fails part-way changes nothing, so it is one step', async () => {
+    const jar = await signedIn('first');
+    const before = await db.selectFrom('sign_in_order').selectAll().execute();
+    await sql.raw("CREATE TRIGGER no_delete BEFORE DELETE ON auth_sessions BEGIN SELECT RAISE(ABORT, 'no'); END").execute(db);
+    expect((await call(new Map(jar), '/api/auth/signout')).statusCode).toBe(500);
+    expect(await db.selectFrom('sign_in_order').selectAll().execute()).toEqual(before);
+    expect(await who(jar)).toBe('first');
+  });
+
+  it('a sign-out with a made-up browser id writes nothing', async () => {
+    const jar: Jar = new Map([['universe_order', 'a'.repeat(43)]]);
     expect((await call(jar, '/api/auth/signout')).statusCode).toBe(200);
     expect(await db.selectFrom('sign_in_order').selectAll().execute()).toHaveLength(0);
   });
