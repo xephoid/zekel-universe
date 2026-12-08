@@ -45,6 +45,9 @@ export class FakeEngine implements EngineService {
   refuseUndo = false;
   /** make getState fail (engine down) */
   stateFails = false;
+  /** every human step's answer is secret: with two or more humans the engine
+   *  reports it as 'awaiting_private_input' instead of 'human_to_move' */
+  privateSteps = false;
 
   private nextId(): string {
     this.counter += 1;
@@ -68,8 +71,10 @@ export class FakeEngine implements EngineService {
   private nextStep(s: FakeSession): NextStep {
     if (s.over) return { status: 'game_over', active_player_id: null, instruction: 'Game over.' };
     const isAi = this.ais(s).includes(s.active);
+    const privately = this.privateSteps && this.humans(s).length >= 2;
     return {
-      status: isAi ? 'ai_to_move' : 'human_to_move',
+      status: isAi ? 'ai_to_move' : privately ? 'awaiting_private_input' : 'human_to_move',
+      ...(!isAi && this.privateSteps ? { human_response: { private: true } } : {}),
       active_player_id: s.active,
       instruction: isAi ? `It is ${s.active} (AI).` : `It is ${s.active}.`,
     };

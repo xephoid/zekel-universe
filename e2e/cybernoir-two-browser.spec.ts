@@ -49,19 +49,19 @@ test('two signed-in humans at one Cybernoir table, each seeing only their own pr
   await expect(b).toHaveURL(/\/table\/[^/]+$/, { timeout: 20_000 });
 
   // Setup: the Hacker names the hideout before the Detective's first turn.
-  // The host took the Hacker seat above, so the prompt is theirs. An engine
-  // that picks the hideout itself starts in the play phase and shows no
-  // prompt, and this step does nothing.
-  const hideoutPrompt = a.locator('.action-bar .title', { hasText: 'Choose your hideout' });
-  const asked = await Promise.race([
-    hideoutPrompt.waitFor({ state: 'visible', timeout: 30_000 }).then(() => true),
-    b.locator('.turn-pill', { hasText: /^Your move/ }).waitFor({ state: 'visible', timeout: 30_000 }).then(() => false),
-  ]).catch(() => false);
-  if (asked) {
-    // A lit place on the city map: a station on the subway map, a pill on the plain one.
-    await a.locator('.zk-map .zk-lit[role="button"]').first().click();
-    await a.getByRole('button', { name: 'Hide here' }).click();
-  }
+  // The host took the Hacker seat above, so the prompt is theirs. It must be
+  // asked: a hideout picked for the player breaks player agency.
+  await expect(a.locator('.action-bar .title', { hasText: 'Choose your hideout' })).toBeVisible({ timeout: 30_000 });
+  // While the Hacker chooses, the friend is offered nothing.
+  await expect(b.locator('.action-bar .title', { hasText: 'Choose your hideout' })).toHaveCount(0);
+  await expect(b.locator('.zk-map .zk-lit[role="button"]')).toHaveCount(0);
+  // A lit place on the city map: a station on the subway map, a pill on the plain one.
+  await a.locator('.zk-map .zk-lit[role="button"]').first().click();
+  const sheet = a.getByRole('dialog', { name: /^Hide in .+\?$/ });
+  const title = (await sheet.getByRole('heading').first().textContent()) ?? '';
+  const chosen = /^Hide in (.+)\?$/.exec(title.trim())?.[1];
+  expect(chosen, `a place named in "${title}"`).toBeTruthy();
+  await sheet.getByRole('button', { name: 'Hide here' }).click();
 
   await expect(b.locator('.turn-pill')).toHaveText(/^Your move/, { timeout: 30_000 });
   await expect(a.locator('.turn-pill')).toHaveText(/^Waiting on/, { timeout: 30_000 });
@@ -82,8 +82,20 @@ test('two signed-in humans at one Cybernoir table, each seeing only their own pr
   expect(bFeed.text).not.toContain('"hand":');
   expect(bFeed.text).not.toContain('"hideout":');
   expect(aFeed.text).not.toContain('"location_hand":');
-  for (const card of bView['location_hand'] as string[]) expect(aFeed.text).not.toContain(card);
-  for (const card of aView['hand'] as string[]) expect(bFeed.text).not.toContain(card);
+  // Card names are looked for outside the rules briefing: its worked examples
+  // name real places and people whether or not anyone holds them.
+  const dealt = (feed: typeof aFeed) => JSON.stringify(feed.events.map((e) => ({ ...e, briefing: undefined })));
+  for (const card of bView['location_hand'] as string[]) expect(dealt(aFeed)).not.toContain(card);
+  for (const card of aView['hand'] as string[]) expect(dealt(bFeed)).not.toContain(card);
+  // The hideout the Hacker picked is in none of the words the friend is sent
+  // about it. (The place names themselves are public: they are on the map.)
+  const hideout = (aView['hideout'] as { location_name: string }).location_name;
+  expect(hideout).toBeTruthy();
+  // It is the place the Hacker chose, not one chosen for them.
+  expect(hideout).toBe(chosen);
+  for (const e of bFeed.events) {
+    expect(JSON.stringify([e['summary'], e['log'], e['engineMove']])).not.toContain(hideout);
+  }
   // Only the seat to move holds legal moves: the Detective's.
   expect((bFeed.events[bFeed.events.length - 1]!['legalMoves'] as unknown[]).length).toBeGreaterThan(0);
   expect(aFeed.events[aFeed.events.length - 1]!['legalMoves']).toEqual([]);
