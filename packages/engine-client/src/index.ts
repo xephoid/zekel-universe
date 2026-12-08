@@ -13,8 +13,13 @@ import { z } from 'zod';
  *  - errors: { isError: true, content[0].text = JSON { error_code, message, details? } }
  *  - details on recoverable move errors carries { next_step, your_legal_moves,
  *    rules_briefing, hint } under `recovery` (failMove) or `details`.
- *  - next_step is an OBJECT: { status: 'game_over'|'ai_to_move'|'human_to_move',
- *    active_player_id: string|null, instruction: string }.
+ *  - next_step is an OBJECT: { status: 'game_over'|'ai_to_move'|'human_to_move'
+ *    |'awaiting_private_input', active_player_id: string|null, instruction: string }.
+ *    'awaiting_private_input' is a human turn whose answer the other humans
+ *    must not hear (the engine promotes a private step to it at tables with
+ *    two or more humans); Universe already sends each seat only its own
+ *    prompt, so it is a human turn here, nothing more. Branch with
+ *    nextStepIsHuman, never on the literal string.
  *  - get_state returns the player view SPREAD at top level plus
  *    { log, scoreboard, next_step, move_menu?, rules_briefing? }.
  * move_menu is a structured MoveMenu (entries with keys/labels/move_ids).
@@ -117,7 +122,7 @@ const jsonRecord = z.record(z.unknown());
 
 /** zekel core/game.ts NextStep — an OBJECT, never a string. */
 export const nextStepSchema = z.object({
-  status: z.enum(['game_over', 'ai_to_move', 'human_to_move']),
+  status: z.enum(['game_over', 'ai_to_move', 'human_to_move', 'awaiting_private_input']),
   active_player_id: z.string().nullable(),
   instruction: z.string(),
 }).passthrough();
@@ -409,6 +414,13 @@ export type NextStepLike = NextStep | null | undefined;
 
 export function nextStepIsAi(nextStep: NextStepLike): boolean {
   return nextStep?.status === 'ai_to_move';
+}
+
+/** True when a human owes the next move: 'human_to_move', or
+ *  'awaiting_private_input' (the same, with an answer the other humans must
+ *  not hear; each seat gets only its own prompt here anyway). */
+export function nextStepIsHuman(nextStep: NextStepLike): boolean {
+  return nextStep?.status === 'human_to_move' || nextStep?.status === 'awaiting_private_input';
 }
 
 // ---- transport plumbing ------------------------------------------------------
