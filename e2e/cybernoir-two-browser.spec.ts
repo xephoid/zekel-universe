@@ -82,8 +82,18 @@ test('two signed-in humans at one Cybernoir table, each seeing only their own pr
   expect(bFeed.text).not.toContain('"hand":');
   expect(bFeed.text).not.toContain('"hideout":');
   expect(aFeed.text).not.toContain('"location_hand":');
-  for (const card of bView['location_hand'] as string[]) expect(aFeed.text).not.toContain(card);
-  for (const card of aView['hand'] as string[]) expect(bFeed.text).not.toContain(card);
+  // Card names are looked for outside the rules briefing: its worked examples
+  // name real places and people whether or not anyone holds them.
+  const dealt = (feed: typeof aFeed) => JSON.stringify(feed.events.map((e) => ({ ...e, briefing: undefined })));
+  for (const card of bView['location_hand'] as string[]) expect(dealt(aFeed)).not.toContain(card);
+  for (const card of aView['hand'] as string[]) expect(dealt(bFeed)).not.toContain(card);
+  // The hideout the Hacker picked is in none of the words the friend is sent
+  // about it. (The place names themselves are public: they are on the map.)
+  const hideout = (aView['hideout'] as { location_name: string }).location_name;
+  expect(hideout).toBeTruthy();
+  for (const e of bFeed.events) {
+    expect(JSON.stringify([e['summary'], e['log'], e['engineMove']])).not.toContain(hideout);
+  }
   // Only the seat to move holds legal moves: the Detective's.
   expect((bFeed.events[bFeed.events.length - 1]!['legalMoves'] as unknown[]).length).toBeGreaterThan(0);
   expect(aFeed.events[aFeed.events.length - 1]!['legalMoves']).toEqual([]);
