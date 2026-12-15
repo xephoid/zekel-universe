@@ -106,6 +106,49 @@ Discord and Google are live.
   in Render, never in the repository.
 - No database change, and no change to the page's security policy.
 
+## Keeping the free project awake
+
+Supabase pauses a free-plan project that gets too little use over a week.
+A paused project has no address, so both buttons lead to a browser error
+until someone restores it in the dashboard. This happened once (found
+2026-12-07).
+
+- **What the server does:** when it starts and every six hours after, it
+  sends one small request to the project (`apps/server/src/supabaseKeepAlive.ts`).
+  It uses only `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. With those
+  unset it does nothing.
+- **Which request:** a GraphQL query for nothing, `POST /graphql/v1` with
+  `{ __typename }`. Supabase's guide says what counts is "user database
+  activity", and that "a few user requests to the database each day" is
+  typically enough. This request runs a function in the project's database
+  as the public role, needs no table, and reads no data. With GraphQL
+  switched off in the project (as it is today) a stand-in function in the
+  database answers "pg_graphql extension is not enabled."; that answer also
+  came out of the database, so the server takes it as success. Any other
+  answer is logged as a failure.
+- **Not confirmed, and cannot be from outside:** Supabase does not say
+  exactly which requests it counts, and says even a few requests a day
+  "isn't a guarantee". The Supabase dashboard (the project's home page or
+  Reports) can show that the requests arrive, four a day. It cannot show
+  that the pause rule counts them. The best evidence is time: the project
+  stays up through a week or more in which nobody signs in, and no warning
+  email comes. Even that is not proof, since something else may have
+  counted. Supabase emails the project owner about a week before a
+  pause; if that email ever comes, the keep-alive is not enough.
+- **Where to see it:** the server's log. Each attempt writes
+  `supabase keep-alive: ok (200, ...)`, saying which of the two answers
+  came, or an error line starting `supabase keep-alive: FAILED` with a short
+  reason (`unreachable`, `timeout`, `unexpected_answer`, `unreadable_answer`,
+  or `status_` and a number). The key is never logged.
+- **Why in the server:** production runs on a paid Render plan that does not
+  sleep, and a restart sends a request at once. Every server set up for
+  Supabase sends its own, staging too.
+- **What it cannot do:** wake a project that is already paused, or keep it
+  awake while every server is down for a week.
+- **A surer way, if it is ever needed:** a small table in the Supabase
+  project that the keep-alive reads or writes. That is a change in the
+  Supabase dashboard, not made here.
+
 ## Set up outside the code (Zeke's accounts)
 
 1. A Supabase project, with asymmetric JWT signing keys turned on.
@@ -141,6 +184,8 @@ setup above done first.
 1. **Supabase plan:** free while building, Pro ($25 a month, never pauses)
    before launch. The free plan pauses a project after a week with no use,
    and sign-in would stop until someone restored it.
+   **Changed 2026-12-07:** stay on the free plan for now, with the
+   keep-alive above; look at Pro again at launch.
 2. **Accounts join on a confirmed email:** yes, as above. An unconfirmed
    email always gets a new account.
 3. **Universe's own email link stays at launch:** yes. Moving it to

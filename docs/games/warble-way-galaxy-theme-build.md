@@ -12,7 +12,9 @@ moves no rule. Where a board and the engine disagree, the engine wins; note it
 here and tell the owner.
 
 Items 0 to 5 are done (2026-11-02 to 2026-11-04; item 0's fixes are in
-the design README under "Rendered and fixed"). Items 6 and 7 are not built.
+the design README under "Rendered and fixed"). Items 6 and 7 were finished on
+2026-12-07; see the end of item 8. The screen now lives in `zekel-games`
+(`packages/warble-way-galaxy/src/glue/`).
 
 ## 0. Render and check the boards first
 
@@ -171,25 +173,29 @@ how to draw them.
 
 Every choice the rules give the player has a board. None may be defaulted.
 
-| Decision | Board |
-|---|---|
-| Name, race, ship name, score method and scores, disposition | Setup · Create |
-| Which ability takes the +1 at level up | Setup · Level up |
-| Buy, recruit, take a mission, repair roll, pay repair, ease unrest, work the docks, depart | Habitat |
-| Equip gear on anyone; release a crew member (also when over capacity); tinker; fabricate | Habitat overlays |
-| The RES/DIP peek on departure: discard one or leave them | Habitat · Departure peek |
-| Whether to use a consumable before any 3d6 roll | every roll panel |
-| ♠ which option, and whose score carries it | In space |
-| Spend a red shirt to survive a failed hazard | In space |
-| ♥ attempt recruit or decline | Encounter |
-| ♣ accept option 1, option 2, or decline; ruin expeditions accept or decline | Encounter |
-| ♦ ruin: enter and choose depth, or skip | Encounter |
-| ♦ pirate: run silent or engage; each round fight, escape, hack, open fire, redline, intimidate | Pirate |
-| Use the Flying Ace reroll after a lost exchange | Pirate · Round result |
-| Board or leave; who leads the boarding; talk survivors aboard | Pirate · Board or leave |
-| Take the captured ship or keep yours | Pirate · Capture |
-| Ruin: who goes in, start spot, threat level, which three attacker spots | Ruin setup |
-| Ruin: where each being moves, and its action (attack, open a cache, approach a being, talk one over, step off) | Ruin |
+| Decision | Board | Move the screen sends |
+|---|---|---|
+| Name, race, ship name, score method and scores, disposition | Setup · Create | `create_character` |
+| Which ability takes the +1 at level up | Setup · Level up | `level_up` |
+| Buy, recruit, take a mission, repair roll, pay repair, ease unrest, work the docks, depart | Habitat | `buy_item`, `attempt_recruit`, `take_mission`, `attempt_repair`, `pay_repair`, `attempt_reduce_unrest`, `recruit_unnamed`, `depart_for_next_habitat` |
+| Equip gear on anyone; release a crew member (also when over capacity); tinker; fabricate | Habitat overlays | `equip_item`, `release_crew`, `upgrade_item`, `fabricate_part` |
+| The RES/DIP peek on departure: discard one or leave them | Habitat · Departure peek | `report_res_discard`, `skip_res_peek` |
+| Whether to use a consumable before any 3d6 roll | every roll panel | `use_item` |
+| ♠ which option, and whose score carries it | In space | `choose_hazard_option` (with `carrier`) |
+| Spend a red shirt to survive a failed hazard | In space | `sacrifice_unnamed`, `decline_sacrifice` |
+| ♥ attempt recruit or decline | Encounter | `attempt_recruit`, `decline_recruit` |
+| ♣ accept option 1, option 2, or decline; ruin expeditions accept or decline | Encounter | `accept_mission`, `decline_mission` |
+| ♦ ruin: enter and choose depth, or skip | Encounter | `enter_ruin`, `skip_ruin` |
+| ♦ pirate: run silent or engage; each round fight, escape, hack, open fire, redline, intimidate | Pirate | `attempt_evade`, `decline_evade`, `fight_round`, `attempt_escape`, `attempt_hack`, `open_fire`, `redline`, `attempt_intimidate` |
+| Use the Flying Ace reroll after a lost exchange | Pirate · Round result | `use_reroll`, `accept_result` |
+| Board or leave; who leads the boarding; talk survivors aboard | Pirate · Board or leave | `board_ship`, `leave_pirate`, `recruit_survivors` |
+| Take the captured ship or keep yours | Pirate · Capture | `take_ship`, `abandon_ship` |
+| Ruin: who goes in, start spot, threat level, which three attacker spots | Ruin setup | `setup_encounter` |
+| Ruin: where each being moves, and its action (attack, open a cache, approach a being, talk one over, step off) | Ruin | `move_being`, `attack`, `collect_item`, `recruit_at`, `convert_attacker`, `escape_to_start`, `end_being_turn`; after a level, `enter_ruin` (deeper) or `skip_ruin` (leave) |
+
+Rolls and draws are `resolve_report`, sent only when Roll or Draw is pressed.
+`report_roll` and `report_card_draw` are for a physical table and have no
+control on this screen.
 
 ## 7. Motion
 
@@ -387,6 +393,16 @@ What the screen does with it:
 from the engine before the change are kept in `fixtures/ww-plain/` to check
 the fallback. `e2e/warble-way.spec.ts` now takes its first mission through
 the row and its confirm button, and checks that the first tap sent nothing.
+
+**Steps 6 and 7 done 2026-12-07.** Step 6: the table in item 6 now names each
+move; every one has a control on the screen. Step 7 is in `zekel-games`:
+cards, crew, journey legs and bought items carry `data-flip-id`, and
+`motion.tsx` draws the cracked plate, the stamps, the ship swap and the pieces
+stepping across a ruin from the view before and the view now. These are drawn
+in the screen itself, not through `momentFor`, which opens a dialog over the
+board. A piece's walk is the shortest way over the floor; it is a picture of
+the way there, not a ruling. Universe shows the motion once that release of
+`@zekel/warble-way-galaxy` is installed.
 
 **Unblocked 2026-11-04: the portraits.** The 17 tokens, 4 sketches and 4
 holograms were regenerated with Qwen-Image-2512 and Qwen-Image-Edit-2511 (both

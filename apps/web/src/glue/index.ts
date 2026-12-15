@@ -10,7 +10,7 @@ import type { GlueModule } from '@zekel/glue-kit';
 import type { GameReferenceResponse } from '@zekel/wire-types';
 import { adventurerOlympicsGlue } from '@zekel/adventurer-olympics/glue';
 import { cybernoirGlue } from '@zekel/cybernoir-2127/glue';
-import { fracturedFistGlue } from '@zekel/fractured-fist/glue';
+import { FfRulebook, fracturedFistGlue, readRulebook as readFfRulebook } from '@zekel/fractured-fist/glue';
 import { nggGlue, NggRulebook, readRulebook as readNggRulebook } from '@zekel/neither-guts-nor-gears/glue';
 import { sweetlandsGlue } from '@zekel/sweetlands-imperium/glue';
 import { warbleWayGlue } from '@zekel/warble-way-galaxy/glue';
@@ -43,7 +43,57 @@ export interface RulebookPage {
 }
 
 export const RULEBOOKS: Record<string, RulebookPage> = {
+  'fractured-fist': { Page: FfRulebook, ready: ffRulebookReady },
   'neither-guts-nor-gears': { Page: NggRulebook, ready: nggRulebookReady },
+};
+
+/**
+ * Fractured Fist's reader (0.1.4) checks only that there is a title and a card
+ * list by group, so the same rule as below applies: the page is shown only when
+ * the raw data holds every part it draws. A card missing from the card list, or
+ * from its group, shows up because the two lists must name the same cards.
+ */
+function ffRulebookReady(reference: GameReferenceResponse | null): boolean {
+  const raw = reference?.referenceData;
+  try {
+    return readFfRulebook(reference) !== null && ffDataWhole(raw);
+  } catch {
+    return false;
+  }
+}
+
+function ffDataWhole(raw: unknown): boolean {
+  if (!obj(raw) || !ffRulebookText(raw['rulebook']) || !list(ffCard)(raw['cards'])) return false;
+  const text = raw['rulebook'] as FfText;
+  const cards = raw['cards'] as Array<{ id: string; effects?: Record<string, number> }>;
+  const ids = new Set(cards.map((c) => c.id));
+  if (ids.size !== cards.length) return false;
+  // Every card sits in exactly one group of the card list.
+  const grouped = text.cards.groups.flatMap((g) => g.cards);
+  if (grouped.length !== ids.size || new Set(grouped).size !== ids.size) return false;
+  // Every card the page draws is one the list holds, and every effect a card has is explained.
+  const examples = [text.technique.example, text.channel.example, text.refine.example];
+  const drawn = [
+    ...grouped, ...text.setup.deck, ...text.setup.loadout, 'misstep', 'focus',
+    ...text.channel.worth.map((w) => w.card),
+    ...text.components.items.flatMap((c) => (c.card === null ? [] : [c.card])),
+    ...examples.flatMap((e) => [...e.hand, ...e.steps.flatMap((s) => (s.card === undefined ? [] : [s.card]))]),
+  ];
+  const explained = new Set(text.effects.list.map((e) => e.key));
+  // Each step reads the same counters the example starts with.
+  const counted = examples.every((e) => e.steps.every((s) => Object.keys(e.start).every((k) => num(s.after[k]))));
+  return counted && drawn.every((id) => ids.has(id)) && cards.every((c) => Object.keys(c.effects ?? {}).every((k) => explained.has(k)));
+}
+
+type FfExample = { hand: string[]; start: Record<string, number>; steps: Array<{ card?: string; after: Record<string, number> }> };
+type FfText = {
+  components: { items: Array<{ card: string | null }> };
+  setup: { deck: string[]; loadout: string[] };
+  technique: { example: FfExample };
+  channel: { worth: Array<{ card: string }>; example: FfExample };
+  refine: { example: FfExample };
+  effects: { list: Array<{ key: string }> };
+  cards: { groups: Array<{ cards: string[] }> };
 };
 
 /**
@@ -82,6 +132,31 @@ const count: Check = (x) => Number.isInteger(x) && (x as number) > 0;
 const list = (each: Check): Check => (x) => Array.isArray(x) && x.length > 0 && x.every(each);
 /** An object holding every named field, each passing. */
 const shape = (fields: Record<string, Check>): Check => (x) => obj(x) && Object.entries(fields).every(([k, f]) => f(x[k]));
+const ffCard: Check = (c) => obj(c) && str(c['id']) && str(c['name']) && str(c['type']) && num(c['cost'])
+  && (c['effects'] === undefined || (obj(c['effects']) && Object.values(c['effects']).every(num)));
+const ffExample = shape({
+  title: str, hand: list(str), close: str,
+  start: (x) => obj(x) && Object.keys(x).length > 0 && Object.values(x).every(num),
+  steps: list(shape({ text: str, after: obj, card: (x) => x === undefined || str(x) })),
+});
+const ffSide = shape({ name: str, damage: num, defense: num, stamina: pos, after: num });
+const ffNamed = list(shape({ name: str, text: str }));
+/** Every section of Fractured Fist's rulebook that the page draws. */
+const ffRulebookText = shape({
+  title: str, intro: str, facts: list(str),
+  win: shape({ title: str, text: str, tie: str }),
+  components: shape({ intro: str, note: str, items: list(shape({ card: (x) => x === null || str(x), name: str, count: count, text: str })) }),
+  setup: shape({ steps: list(str), deck: list(str), deck_caption: str, loadout: list(str), loadout_caption: str }),
+  round: shape({ intro: str, turn: ffNamed, strike: shape({ name: str, text: str }), note: str }),
+  technique: shape({ intro: str, example: ffExample }),
+  effects: shape({ intro: str, list: list(shape({ key: str, word: str, text: str })) }),
+  channel: shape({ intro: str, worth: list(shape({ card: str, spirit: pos })), example: ffExample }),
+  refine: shape({ intro: str, missteps: str, example: ffExample }),
+  reload: shape({ title: str, text: str }),
+  cleanup: shape({ intro: str, steps: list(str) }),
+  strike: shape({ intro: str, end: str, example: shape({ title: str, you: ffSide, them: ffSide, steps: list(str) }) }),
+  cards: shape({ intro: str, groups: list(shape({ id: str, title: str, text: str, cards: list(str) })) }),
+});
 const NGG_LAYOUTS = ['2p', '3-4p', '5-6p'] as const;
 const byLayout = (each: Check): Check => shape(Object.fromEntries(NGG_LAYOUTS.map((k) => [k, each])));
 const either = (...fs: Check[]): Check => (x) => fs.some((f) => f(x));
