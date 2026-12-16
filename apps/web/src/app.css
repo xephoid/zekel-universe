@@ -480,11 +480,12 @@ label.option-card { position: relative; padding-right: 40px; }
 .end-panel .sub { font-size: 14px; color: var(--fg-muted); margin-top: 6px; }
 .end-panel .results { display: flex; flex-direction: column; gap: 4px; }
 .end-panel .result { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 8px; }
-.end-panel .result.first { background: var(--you-bg); }
+.end-panel .result.first { background: var(--you-bg); color: var(--you-fg); }
 .end-panel .result .place { font: 600 13px var(--font-mono); color: var(--fg-muted); width: 16px; }
 .end-panel .result .grow { flex: 1; min-width: 0; }
 .end-panel .result .name { font-weight: 600; font-size: 14px; }
 .end-panel .result .sub { font-size: 12px; color: var(--fg-muted); }
+.end-panel .result.first :is(.place, .sub) { color: inherit; }
 .end-panel .result .pts { font: 600 20px var(--font-mono); }
 .end-panel .actions { display: flex; gap: 10px; align-items: center; }
 .end-panel .actions .quiet { margin-left: auto; }
