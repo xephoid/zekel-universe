@@ -42,7 +42,9 @@ test('every site page fits a phone, signed out and signed in', async ({ page, br
   const seat = me.getByRole('group', { name: 'Seat 2' });
   for (const name of ['AI', 'Friend', 'easy', 'medium', 'hard']) {
     const box = await seat.getByRole('button', { name, exact: true }).boundingBox();
-    expect(box!.height, `${name} is thumb-sized`).toBeGreaterThanOrEqual(44);
+    // To a hundredth of a pixel: the browser works the box out in floating
+    // point, and a 44px button can come back as 43.99997.
+    expect(Math.round(box!.height * 100) / 100, `${name} is thumb-sized`).toBeGreaterThanOrEqual(44);
   }
 
   // The lobby, from a friend seat.
