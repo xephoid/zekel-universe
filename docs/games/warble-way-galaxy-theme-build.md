@@ -404,6 +404,14 @@ board. A piece's walk is the shortest way over the floor; it is a picture of
 the way there, not a ruling. Universe shows the motion once that release of
 `@zekel/warble-way-galaxy` is installed.
 
+**Step 7, second pass 2026-12-15** (version 0.1.6 of the game). On a phone the
+deck and the discard are one low row over the card, so a drawn card has a deck
+to fly from. The engine's view numbers the ships of a run (`ship.hull`), which
+is how Watch, where no move is sent, tells a captured ship from damage to the
+old one. Filmed frame by frame in real games on the table, the phone and Watch,
+and with reduced motion on. Still open: at 1440 px the Watch page squeezes the
+middle column, and a card's heading is cut off by the column beside it.
+
 **Unblocked 2026-11-04: the portraits.** The 17 tokens, 4 sketches and 4
 holograms were regenerated with Qwen-Image-2512 and Qwen-Image-Edit-2511 (both
 Apache 2.0), with no Qwen Image 2.1 image as input, so the design folder can be
