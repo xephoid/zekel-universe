@@ -59,6 +59,17 @@ export function splitRulesSections(rules: string): RulesSections {
   };
 }
 
+// A block laid out with spaces (a tile drawn in text, a table in columns): some
+// line holds words three or more spaces apart. It only reads right with its
+// spaces kept and every letter the same width.
+export function isLaidOut(paragraph: string): boolean {
+  return /\S {3,}\S/.test(paragraph);
+}
+
+function RulesParagraph({ text }: { text: string }) {
+  return isLaidOut(text) ? <pre className="rules-layout">{text}</pre> : <p>{text}</p>;
+}
+
 function RulesBody({ rules }: { rules: string }) {
   const { intro, sections } = splitRulesSections(rules);
   if (!sections.length) return <div className="rules-text rules-plain">{rules}</div>;
@@ -72,13 +83,13 @@ function RulesBody({ rules }: { rules: string }) {
       <div className="rules-text">
         {intro.length > 0 && (
           <div className="rules-section rules-intro">
-            {intro.map((p, i) => <p key={i}>{p}</p>)}
+            {intro.map((p, i) => <RulesParagraph key={i} text={p} />)}
           </div>
         )}
         {sections.map((s) => (
           <section key={s.slug} className="rules-section">
             <h2 id={s.slug}>{s.heading}</h2>
-            {s.paragraphs.map((p, i) => <p key={i}>{p}</p>)}
+            {s.paragraphs.map((p, i) => <RulesParagraph key={i} text={p} />)}
           </section>
         ))}
       </div>
