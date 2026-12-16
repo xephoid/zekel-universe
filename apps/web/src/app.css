@@ -485,8 +485,9 @@ label.option-card { position: relative; padding-right: 40px; }
 .end-panel .result .grow { flex: 1; min-width: 0; }
 .end-panel .result .name { font-weight: 600; font-size: 14px; }
 .end-panel .result .sub { font-size: 12px; color: var(--fg-muted); }
-.end-panel .result.first :is(.place, .sub) { color: inherit; }
 .end-panel .result .pts { font: 600 20px var(--font-mono); }
+/* The first row sits on --you-bg, so all its text takes the matching --you-fg. */
+.end-panel .result.first :is(.place, .sub, .pts, .pts-label) { color: inherit; }
 .end-panel .actions { display: flex; gap: 10px; align-items: center; }
 .end-panel .actions .quiet { margin-left: auto; }
 
