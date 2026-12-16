@@ -83,16 +83,26 @@ test('a stranger with a game link is playing in under a minute; browsing, the de
   await expect(page.getByRole('heading', { name: 'Sweetlands Imperium: the rules' })).toBeVisible();
   await expect(page.locator('.rules-text')).toContainText(/Sweetlands/);
   await page.goBack();
-  await page.getByRole('link', { name: 'Zekel Games' }).click();
+  // Keep the answer the designer page draws from, to compare with what it shows.
+  const [designerRes] = await Promise.all([
+    page.waitForResponse((r) => /^\/api\/designers\/[^/]+$/.test(new URL(r.url()).pathname)),
+    page.getByRole('link', { name: 'Zekel Games' }).click(),
+  ]);
+  expect(designerRes.ok()).toBeTruthy();
+  const { updates } = (await designerRes.json()) as { updates: Array<{ title: string; postedAt: string }> };
+  // Not empty, so the comparison below is not of two empty lists.
+  expect(updates.length).toBeGreaterThan(0);
   await expect(page.getByRole('heading', { name: 'Zekel Games', level: 1 })).toBeVisible();
   const shelf = page.locator('.shelf');
   await expect(shelf.getByRole('link', { name: /Fractured Fist/ })).toBeVisible();
   await expect(shelf.getByRole('link', { name: /Warble Way Galaxy/ })).toBeVisible();
-  // One card per post the designer has (the seed's, in storefront.ts); read
-  // from the API so a new seeded post does not break this check.
-  const posts = (await (await page.request.get('/api/designers/zekel-games')).json()).updates as unknown[];
-  expect(posts.length).toBeGreaterThan(0);
-  await expect(page.locator('.update-card')).toHaveCount(posts.length);
+  // Every update in the answer is drawn, once each and in order: same number
+  // of cards, same titles, same dates.
+  const cards = page.locator('.update-card');
+  await expect(cards).toHaveCount(updates.length);
+  await expect(cards.locator('h3')).toHaveText(updates.map((u) => u.title));
+  expect(await cards.locator('time').evaluateAll((els) => els.map((el) => el.getAttribute('datetime'))))
+    .toEqual(updates.map((u) => u.postedAt));
   // The designers' place in the navigation.
   await page.locator('.topnav').getByRole('link', { name: 'Designers' }).click();
   await expect(page.getByRole('heading', { name: 'Designers' })).toBeVisible();
