@@ -25,7 +25,7 @@ export interface SeoGame {
   /** absolute path on this site (/art/...) or null */
   image: string | null;
   designerName: string;
-  /** listed on the home page and in the sitemap */
+  /** public: on the home page, in the sitemap, and with page tags of its own */
   listed: boolean;
   /** YYYY-MM-DD */
   lastmod: string;
@@ -133,8 +133,10 @@ function gameMeta(g: SeoGame): PageMeta {
   };
 }
 
-/** The meta for one request path. The home page and each game page get their
- *  own; every other app page gets the site's title and description only. */
+/** The meta for one request path. The home page and each listed game's page
+ *  get their own; every other app page gets the site's title and description
+ *  only. An unlisted game's page is one of those: it reads the same as a game
+ *  that does not exist, so a crawler or a link preview learns nothing. */
 export function pageMeta(pathname: string, games: SeoGame[]): PageMeta {
   const p = pathname.split('?', 1)[0]!.replace(/\/+$/, '') || '/';
   if (p === '/') return homeMeta(games);
@@ -142,7 +144,7 @@ export function pageMeta(pathname: string, games: SeoGame[]): PageMeta {
   if (m) {
     let id: string;
     try { id = decodeURIComponent(m[1]!); } catch { id = ''; }
-    const game = games.find((g) => g.id === id);
+    const game = games.find((g) => g.id === id && g.listed);
     if (game) return gameMeta(game);
   }
   return { ...homeMeta(games), title: SITE_NAME, path: null, jsonLd: null };

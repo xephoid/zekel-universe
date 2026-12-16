@@ -41,6 +41,16 @@ describe('seo', () => {
     expect(robotsTxt()).toContain('Sitemap: https://zekel.games/sitemap.xml');
   });
 
+  it('gives an unlisted game no tags of its own, only what an unknown game gets', () => {
+    const games = [game(), game({ id: 'hidden', name: 'Secret Game', description: 'Not yet.', image: '/art/covers/hidden.webp', listed: false })];
+    const html = renderIndexHtml(INDEX, '/games/hidden', games);
+    expect(html).toBe(renderIndexHtml(INDEX, '/games/no-such-game', games));
+    expect(html).toContain('<title>Zekel Games</title>');
+    for (const leak of ['Secret Game', 'Not yet.', 'hidden', 'rel="canonical"', 'application/ld+json']) expect(html).not.toContain(leak);
+    // the same game, once listed, has them
+    expect(renderIndexHtml(INDEX, '/games/hidden', [game({ id: 'hidden', name: 'Secret Game' })])).toContain('<title>Secret Game (');
+  });
+
   it('escapes catalog text so it cannot leave its tag or script block', () => {
     const html = renderIndexHtml(INDEX, '/games/x', [game({ id: 'x', name: 'A "</script><b>', description: '</script>&' })]);
     expect(html).not.toContain('<b>');

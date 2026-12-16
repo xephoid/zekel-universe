@@ -1207,6 +1207,7 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
     catalog,
     listAllUpdates: () => listUpdates(undefined, 500),
     designerProfile,
+    gameSaved: () => { seoCache = null; },
     HttpError,
   });
 
@@ -1772,7 +1773,9 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
    *  game's lastmod is its newest designer post's date. A cover drawn as SVG
    *  (which link previews do not show) is shared as the PNG beside it when
    *  the build has one. Kept for a minute, so a stream of page loads does not
-   *  read the database on each one; an admin edit shows within a minute. */
+   *  read the database on each one. Saving a game on the admin page drops it
+   *  (gameSaved), so an unlisted game is gone from the next page or sitemap
+   *  sent; other admin edits show within a minute. */
   let seoCache: { at: number; games: Promise<SeoGame[]> } | null = null;
   function seoGames(): Promise<SeoGame[]> {
     if (seoCache && Date.now() - seoCache.at < 60_000) return seoCache.games;
