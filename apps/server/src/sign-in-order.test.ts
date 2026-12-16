@@ -98,13 +98,20 @@ describe.each(PG ? ['sqlite', 'postgres'] as const : ['sqlite'] as const)('the o
   });
   const call = async (jar: Jar, url: string, payload: object = {}) => receive(jar, await send(jar, url, payload));
 
+  /** The sign-in page asks this first, which gives a first-time browser its id. */
+  const openSignInPage = async (jar: Jar) =>
+    receive(jar, await app.fastify.inject({ method: 'GET', url: '/api/auth/providers', headers: { cookie: header(jar) } }));
+
   async function askLink(jar: Jar, email: string): Promise<string> {
+    await openSignInPage(jar);
     expect((await call(jar, '/api/auth/email/link', { email })).statusCode).toBe(200);
     const url = /https?:\/\/\S+/.exec(mailer.sent[mailer.sent.length - 1]!.text)![0];
     return decodeURIComponent(url.split('#token=')[1]!);
   }
-  const startDiscord = async (jar: Jar) =>
+  const startDiscord = async (jar: Jar) => {
+    await openSignInPage(jar);
     expect((await call(jar, '/api/auth/supabase/start', { provider: 'discord' })).statusCode).toBe(200);
+  };
 
   /** Who the browser is signed in as. */
   const who = async (jar: Jar): Promise<string | null> => {
@@ -126,10 +133,10 @@ describe.each(PG ? ['sqlite', 'postgres'] as const : ['sqlite'] as const)('the o
     expect((await call(jar, '/api/auth/email/complete', { token })).statusCode).toBe(200);
   }
 
-  type Way = { name: string; begin: (jar: Jar, who: string) => Promise<{ url: string; payload: object }> };
+  type Way = { name: string; start: { url: string; payload: object }; begin: (jar: Jar, who: string) => Promise<{ url: string; payload: object }> };
   const ways: Way[] = [
-    { name: 'email link', begin: async (jar, w) => ({ url: '/api/auth/email/complete', payload: { token: await askLink(jar, `${w}@example.com`) } }) },
-    { name: 'Discord', begin: async (jar, w) => { await startDiscord(jar); return { url: '/api/auth/supabase/complete', payload: { code: w } }; } },
+    { name: 'email link', start: { url: '/api/auth/email/link', payload: { email: 'a@example.com' } }, begin: async (jar, w) => ({ url: '/api/auth/email/complete', payload: { token: await askLink(jar, `${w}@example.com`) } }) },
+    { name: 'Discord', start: { url: '/api/auth/supabase/start', payload: { provider: 'discord' } }, begin: async (jar, w) => { await startDiscord(jar); return { url: '/api/auth/supabase/complete', payload: { code: w } }; } },
   ];
 
   for (const way of ways) {
@@ -188,7 +195,7 @@ describe.each(PG ? ['sqlite', 'postgres'] as const : ['sqlite'] as const)('the o
       for (const other of ways) {
         for (const order of ['before', 'after'] as const) {
           it(`is refused after a ${other.name} sign-in started at the same moment in a first-time browser (its start answered ${order})`, async () => {
-            // Both starts leave with no cookies, so each is given its own id.
+            // The page is opened twice at once, so each is given its own id.
             const jar: Jar = new Map();
             const a: Jar = new Map();
             const b: Jar = new Map();
@@ -250,6 +257,43 @@ describe.each(PG ? ['sqlite', 'postgres'] as const : ['sqlite'] as const)('the o
 
         expect((await call(asSent, slow.url, slow.payload)).statusCode).toBe(409);
         expect(await sessions()).toBe(0);
+      });
+
+      for (const [change, apply] of [
+        ['sign-in', async (jar: Jar) => { await signIn(jar, 'later'); }],
+        ['sign-out', async (jar: Jar) => { expect((await call(jar, '/api/auth/signout')).statusCode).toBe(200); }],
+      ] as const) {
+        it(`is refused after a first-time browser's ${change} sent before the sign-in's start was answered`, async () => {
+          const jar: Jar = new Map();
+          await openSignInPage(jar);
+          // The start is received; its answer is still on the way.
+          const onTheWay: Jar = new Map(jar);
+          const slow = await way.begin(onTheWay, 'slow');
+          await apply(jar);
+          // Now the answer arrives, and the sign-in is finished.
+          for (const [k, v] of onTheWay) jar.set(k, v);
+          const res = await call(jar, slow.url, slow.payload);
+          expect(res.statusCode).toBe(409);
+          expect(res.cookies.map((c) => c.name)).not.toContain('universe_auth');
+          expect(await who(jar)).toBe(change === 'sign-in' ? 'later' : null);
+          expect(await sessions()).toBe(change === 'sign-in' ? 1 : 0);
+        });
+      }
+
+      it('cannot start in a browser with no id, which a sign-out could not reach', async () => {
+        const jar: Jar = new Map();
+        const res = await send(jar, way.start.url, way.start.payload);
+        expect(res.statusCode).toBe(409);
+        expect(res.json().error).toBe('sign_in_not_ready');
+        // Nothing was started: no mail, no link, no secret, no row.
+        expect(res.cookies.map((c) => c.name).filter((n) => !n.startsWith('universe_order_'))).toEqual([]);
+        expect(mailer.sent).toHaveLength(0);
+        expect(await db.selectFrom('sign_in_links').select('id').execute()).toHaveLength(0);
+        expect(await db.selectFrom('sign_in_order').selectAll().execute()).toHaveLength(0);
+
+        // The refusal gave the browser its id, so pressing again works.
+        receive(jar, res);
+        expect((await send(jar, way.start.url, way.start.payload)).statusCode).toBe(200);
       });
 
       it('can be started again, which is a new choice', async () => {
@@ -353,6 +397,15 @@ describe.each(PG ? ['sqlite', 'postgres'] as const : ['sqlite'] as const)('the o
     expect((await call(new Map(jar), '/api/auth/signout')).statusCode).toBe(500);
     expect(await db.selectFrom('sign_in_order').selectAll().execute()).toEqual(before);
     expect(await who(jar)).toBe('first');
+  });
+
+  it('opening the sign-in page gives a browser one id, kept from page scripts, and writes nothing', async () => {
+    const jar: Jar = new Map();
+    const first = await openSignInPage(jar);
+    expect(first.cookies).toHaveLength(1);
+    expect(first.cookies[0]).toMatchObject({ httpOnly: true, sameSite: 'Lax', path: '/' });
+    expect((await openSignInPage(jar)).cookies).toHaveLength(0); // it has one
+    expect(await db.selectFrom('sign_in_order').selectAll().execute()).toHaveLength(0);
   });
 
   it('a sign-out with a made-up browser id writes nothing', async () => {

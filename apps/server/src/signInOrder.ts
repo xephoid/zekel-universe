@@ -9,12 +9,15 @@
 // the browser has, so an answer that arrives late carries a cookie that no
 // longer works.
 //
-// A browser can hold more than one id. Two sign-ins started at once in a
-// browser that has none are each given one, and neither request can know of
-// the other. So each id has a cookie name of its own and never replaces
-// another, and a sign-in or sign-out moves on every id the browser holds.
-// Any action sent after a completion therefore carries that completion's id
-// too, and moves it on.
+// A sign-in starts only in a browser that already holds an id, which the
+// sign-in page is given when it opens. So every sign-in and sign-out sent
+// after a start carries that start's id, whether or not the start has been
+// answered, and moves it on.
+//
+// A browser can hold more than one id: a page opened twice at once in a
+// browser that has none is given two, and neither request can know of the
+// other. So each id has a cookie name of its own and never replaces another,
+// and a sign-in or sign-out moves on every id the browser holds.
 //
 // Rows are made only by starting a sign-in (which is rate limited) or
 // finishing one, never by signing out.
@@ -57,8 +60,7 @@ async function rowsOf(db: Kysely<DB>, hashes: string[]) {
   return rows.sort((a, b) => (a.browser_hash < b.browser_hash ? -1 : 1));
 }
 
-/** A sign-in starts in a browser holding these ids (at least one; a new one
- *  if it had none). The attempt goes by the id with the highest number. */
+/** A sign-in starts in a browser holding these ids (at least one). The attempt goes by the id with the highest number. */
 export async function startAttempt(db: Kysely<DB>, ids: string[]): Promise<SignInAttempt> {
   const held = await rowsOf(db, ids.map(hashToken));
   if (held.length) {

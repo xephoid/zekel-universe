@@ -19,6 +19,7 @@ import { buildApp, type UniverseApp } from './app.js';
 import { isWellFormedVerifier, newPkcePair, pkceChallenge, supabaseIssuer, supabaseService } from './supabaseAuth.js';
 import { parseSupabase } from './config.js';
 import { FakeEngine } from './test-engine.js';
+import { orderCookie } from './test-browser.js';
 
 const ORIGIN = 'http://localhost:5173';
 const PROJECT = 'https://testproject.supabase.co';
@@ -149,7 +150,7 @@ describe('sign-in through Supabase', () => {
   /** A browser starts a sign-in; Discord says yes; Supabase issues a code
    *  for that browser's PKCE hash. Returns the browser's cookie and the code. */
   async function viaDiscord(user: FakeUser, minting: Minting = {}, provider = 'discord'): Promise<{ oauth: string; code: string; url: URL }> {
-    const res = await post('/api/auth/supabase/start', { provider });
+    const res = await post('/api/auth/supabase/start', { provider }, orderCookie());
     expect(res.statusCode).toBe(200);
     const url = new URL(res.json().url);
     const code = `code-${++codeSeq}`;
@@ -164,7 +165,7 @@ describe('sign-in through Supabase', () => {
     (await app.fastify.inject({ method: 'GET', url: '/api/me', headers: { cookie } })).json();
 
   async function emailLink(email: string): Promise<{ signin: string; token: string }> {
-    const link = await post('/api/auth/email/link', { email });
+    const link = await post('/api/auth/email/link', { email }, orderCookie());
     const url = /https?:\/\/\S+/.exec(mailer.sent[mailer.sent.length - 1]!.text)![0];
     return { signin: cookieOf(link, 'universe_signin')!, token: decodeURIComponent(url.split('#token=')[1]!) };
   }
@@ -192,7 +193,7 @@ describe('sign-in through Supabase', () => {
   });
 
   it('start keeps the PKCE secret in an HttpOnly cookie and sends only its hash to Supabase', async () => {
-    const res = await post('/api/auth/supabase/start', { provider: 'google' });
+    const res = await post('/api/auth/supabase/start', { provider: 'google' }, orderCookie());
     const line = setCookieLine(res, 'universe_oauth')!;
     expect(line).toMatch(/HttpOnly/i);
     expect(line).toMatch(/SameSite=Lax/i);
@@ -447,14 +448,14 @@ describe('sign-in through Supabase', () => {
     });
     await secure.fastify.ready();
     const send = (url: string, payload: object, cookie?: string) => secure.fastify.inject({ method: 'POST', url, headers: { origin: ORIGIN, ...(cookie ? { cookie } : {}) }, payload });
-    const start = await send('/api/auth/supabase/start', { provider: 'discord' });
+    const start = await send('/api/auth/supabase/start', { provider: 'discord' }, orderCookie('__Host-universe_order'));
     const line = setCookieLine(start, '__Host-universe_oauth')!;
     expect(line).toMatch(/; Secure/i);
     expect(line).toMatch(/Path=\//);
     expect(line).not.toMatch(/Domain=/i);
     // The email link: its __Host- cookie can only be deleted with the same
     // attributes, Secure among them, or browsers ignore the deletion.
-    const link = await send('/api/auth/email/link', { email: 'p@example.com' });
+    const link = await send('/api/auth/email/link', { email: 'p@example.com' }, orderCookie('__Host-universe_order'));
     const signin = cookieOf(link, '__Host-universe_signin')!;
     const url = /https?:\/\/\S+/.exec(mailer.sent[mailer.sent.length - 1]!.text)![0];
     const done = await send('/api/auth/email/complete', { token: decodeURIComponent(url.split('#token=')[1]!) }, signin);

@@ -551,13 +551,23 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
   const setBrowserId = (reply: FastifyReply, id: string) => {
     reply.setCookie(browserIdCookie(orderCookiePrefix, id), id, { ...cookieOptions, maxAge: ORDER_COOKIE_MAX_AGE_S });
   };
-  /** A sign-in starts in this browser: note where its order stands. */
-  async function beginAttempt(req: FastifyRequest, reply: FastifyReply): Promise<SignInAttempt> {
-    const held = browserIdsOf(req);
-    const ids = held.length ? held : [newBrowserId()];
+  /** A sign-in starts in this browser, which holds `ids`: note where its
+   *  order stands. */
+  async function beginAttempt(reply: FastifyReply, ids: string[]): Promise<SignInAttempt> {
     for (const id of ids) setBrowserId(reply, id);
     return startAttempt(db, ids);
   }
+  /** A start from a browser with no id starts nothing: a sign-out sent before
+   *  this answer arrived would carry no id and could not stop it. The answer
+   *  gives the id, and the player presses again. The page must not do that
+   *  for them: the press would then count as later than such a sign-out. */
+  const refuseNotReady = (reply: FastifyReply) => {
+    setBrowserId(reply, newBrowserId());
+    return reply.code(409).send({
+      error: 'sign_in_not_ready',
+      message: 'This browser was not ready to sign in yet. Try again. If this keeps happening, allow cookies for this site.',
+    });
+  };
   /** Whether something later has overtaken the attempt. One from before
    *  attempts were recorded (null) is not ordered. */
   const isOvertaken = async (req: FastifyRequest, attempt: SignInAttempt | null): Promise<boolean> =>
@@ -672,6 +682,8 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return reply.code(400).send({ error: 'email_required' });
     }
+    const ids = browserIdsOf(req);
+    if (!ids.length) return refuseNotReady(reply);
     if (!linkLimiter.allow(`email:${email}`) || !linkIpLimiter.allow(`ip:${clientIp(req)}`)) {
       return reply.code(429).send({ error: 'too_many_requests', message: 'Try again in a few minutes.' });
     }
@@ -679,7 +691,7 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
     // One nonce per browser: asking twice keeps the first link working.
     const held = req.cookies[signinCookieName];
     const nonce = isWellFormedNonce(held) ? held : newToken();
-    const token = await issueSignInLink(db, email, nonce, await beginAttempt(req, reply));
+    const token = await issueSignInLink(db, email, nonce, await beginAttempt(reply, ids));
     reply.setCookie(signinCookieName, nonce, { ...signinCookieOptions, maxAge: Math.floor(LINK_TTL_MS / 1000) });
     const url = `${opts.appOrigin}/signin/complete#token=${encodeURIComponent(token)}`;
     await opts.mailer.send({
@@ -725,9 +737,12 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
   });
 
   // Which other ways to sign in this server offers, for the sign-in page.
-  app.get('/api/auth/providers', async () => ({
-    providers: opts.supabase ? [...SIGN_IN_PROVIDERS] : [],
-  }));
+  // The page asks before it lets the player start, so this is also where a
+  // first-time browser gets its id (signInOrder.ts). Nothing is stored.
+  app.get('/api/auth/providers', async (req, reply) => {
+    if (!browserIdsOf(req).length) setBrowserId(reply, newBrowserId());
+    return { providers: opts.supabase ? [...SIGN_IN_PROVIDERS] : [] };
+  });
 
   const oauthCookieName = opts.secureCookies ? `__Host-${OAUTH_COOKIE}` : OAUTH_COOKIE;
   const oauthOrderCookieName = opts.secureCookies ? `__Host-${OAUTH_ORDER_COOKIE}` : OAUTH_ORDER_COOKIE;
@@ -757,8 +772,10 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
     if (oauthLimit(req, reply)) return reply;
     const body = (req.body ?? {}) as { provider?: unknown };
     if (!isSignInProvider(body.provider)) return reply.code(400).send({ error: 'unknown_provider' });
+    const ids = browserIdsOf(req);
+    if (!ids.length) return refuseNotReady(reply);
     const { verifier, challenge } = newPkcePair();
-    const attempt = await beginAttempt(req, reply);
+    const attempt = await beginAttempt(reply, ids);
     reply.setCookie(oauthOrderCookieName, attemptValue(attempt), { ...cookieOptions, path: '/', maxAge: OAUTH_TTL_S });
     reply.setCookie(oauthCookieName, verifier, { ...cookieOptions, path: '/', maxAge: OAUTH_TTL_S });
     return { url: opts.supabase.authorizeUrl(body.provider, `${opts.appOrigin}/auth/callback`, challenge) };

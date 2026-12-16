@@ -17,6 +17,7 @@ import { consumeSignInLink, issueSignInLink } from './auth.js';
 import { newToken } from './identity.js';
 import { TableService } from './tables/service.js';
 import { Realtime } from './realtime.js';
+import { orderCookie } from './test-browser.js';
 
 const ORIGIN = 'http://localhost:5173';
 
@@ -59,7 +60,7 @@ describe('hardening', () => {
   }
 
   async function signIn(cookie: string | undefined, email: string): Promise<string> {
-    const link = await app.fastify.inject({ method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN, ...(cookie ? { cookie } : {}) }, payload: { email } });
+    const link = await app.fastify.inject({ method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN, cookie: [cookie, orderCookie()].filter(Boolean).join('; ') }, payload: { email } });
     const nonce = cookieOf(link, 'universe_signin')!;
     const url = /https?:\/\/\S+/.exec(mailer.sent[mailer.sent.length - 1]!.text)![0];
     const token = decodeURIComponent(url.split('#token=')[1]!);
