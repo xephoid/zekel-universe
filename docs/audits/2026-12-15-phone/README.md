@@ -72,6 +72,13 @@ same day, then 3 of 3 each when repeated and passing in the last run:
   itself. This is the likely reading, not proven: a card was over the button
   for a moment, then the strike was gone.
 
+**After this run (2026-12-16).** Run against a staging copy, the audit of
+Fractured Fist stopped at its 10-minute limit. The script had opened the
+supply itself and had no step to close it, so it pressed buttons the supply
+covered. The script now leaves the supply button alone and closes the supply
+if it is open. This was a fault in the script, not the table; the results here
+are from before that change.
+
 Each `<game>.json` holds, for every kind of screen met: how far it is past the
 phone's width, what is past the edge, controls under 44 px, controls covered
 by something else, empty parts of the frame, words cut short, and the smallest

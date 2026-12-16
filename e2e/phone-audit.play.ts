@@ -228,11 +228,14 @@ const GAMES: Game[] = [
         return pressFirst(a, ['card-up-close', card.getByRole('button', { name: /^(Play|Remove) / })],
           ['card-up-close', card.getByRole('button', { name: 'Close', exact: true })]);
       }
+      // The supply covers the table: put it away if it is open.
+      const supply = page.getByRole('dialog', { name: 'Supply', exact: true });
+      if (await supply.isVisible()) return pressFirst(a, ['supply', supply.getByRole('button', { name: 'Close', exact: true })]);
       const skip = page.locator('.strike-scrim').getByRole('button', { name: 'Skip to the end' });
       if (await skip.isVisible()) return pressFirst(a, ['strike', skip]);
       return pressFirst(a, ['hand', page.locator('.ff-hand .zk-card.zk-lit')],
         ['technique-step', page.getByRole('button', { name: /^Advance/ })], ['channel-step', page.getByRole('button', { name: 'End turn' })],
-        ['other-choice', page.locator('.ff-actionbar button:not([aria-label^="Supply"])')]);
+        ['other-choice', page.locator('.ff-actionbar button:not(.ff-supply-btn)')]);
     },
   },
   {
