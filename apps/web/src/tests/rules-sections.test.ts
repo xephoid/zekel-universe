@@ -31,4 +31,12 @@ describe('splitRulesSections', () => {
     expect(sections.map((s) => s.slug)).toEqual(['title-v2', 'setup', 'setup-2']);
     expect(sections.map((s) => s.paragraphs)).toEqual([['Body text.'], ['More.'], ['Again.']]);
   });
+
+  it('gives every section its own link, also when a heading ends in a number', () => {
+    const slugs = (...headings: string[]) =>
+      splitRulesSections(headings.map((h) => `## ${h}\n\nText.`).join('\n\n')).sections.map((s) => s.slug);
+    expect(slugs('Foo', 'Foo', 'Foo 2')).toEqual(['foo', 'foo-2', 'foo-2-2']);
+    expect(slugs('Foo 2', 'Foo', 'Foo')).toEqual(['foo-2', 'foo', 'foo-3']);
+    expect(slugs('Section 2', '!!!')).toEqual(['section-2', 'section-2-2']);
+  });
 });
