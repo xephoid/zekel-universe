@@ -2,9 +2,13 @@
 // A "browser" here is a cookie jar. A request held up on the way is one sent
 // with a copy of the jar taken before a later change; an answer held up on
 // the way is one applied to the jar late. Supabase is stood in for.
+//
+// Runs on SQLite, and again on Postgres when TEST_DATABASE_URL is set, in a
+// database of its own beside that one (db.test.ts empties that one).
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { sql, type Kysely } from 'kysely';
+import pg from 'pg';
 import type { MeResponse } from '@universe/shared';
 import type { DB } from './db/schema.js';
 import { createDatabase, type DatabaseClient } from './db/index.js';
@@ -12,13 +16,32 @@ import { ConsoleMailer } from './email.js';
 import { buildApp, type UniverseApp } from './app.js';
 import type { SupabaseService } from './supabaseAuth.js';
 import { FakeEngine } from './test-engine.js';
+import { browserIdCookie } from './signInOrder.js';
 
 const ORIGIN = 'http://localhost:5173';
 
 type Jar = Map<string, string>;
 type Res = Awaited<ReturnType<UniverseApp['fastify']['inject']>>;
 
-describe('the order of sign-ins and sign-outs in one browser', () => {
+const PG = process.env.TEST_DATABASE_URL;
+const PG_NAME = 'universe_sign_in_order_test';
+
+/** An empty Postgres database for one test. */
+async function freshPostgres(): Promise<string> {
+  const client = new pg.Client({ connectionString: PG });
+  await client.connect();
+  try {
+    await client.query(`DROP DATABASE IF EXISTS ${PG_NAME} WITH (FORCE)`);
+    await client.query(`CREATE DATABASE ${PG_NAME}`);
+  } finally {
+    await client.end();
+  }
+  const url = new URL(PG!);
+  url.pathname = `/${PG_NAME}`;
+  return url.toString();
+}
+
+describe.each(PG ? ['sqlite', 'postgres'] as const : ['sqlite'] as const)('the order of sign-ins and sign-outs in one browser (%s)', (dialect) => {
   let database: DatabaseClient;
   let db: Kysely<DB>;
   let app: UniverseApp;
@@ -43,7 +66,7 @@ describe('the order of sign-ins and sign-outs in one browser', () => {
       async check(token) { return { subject: token, confirmedEmail: `${token}@example.com`, displayName: token }; },
       async end() {},
     };
-    database = await createDatabase(':memory:');
+    database = await createDatabase(dialect === 'postgres' ? await freshPostgres() : ':memory:');
     db = database.db;
     mailer = new ConsoleMailer();
     app = buildApp({
@@ -162,6 +185,63 @@ describe('the order of sign-ins and sign-outs in one browser', () => {
         });
       }
 
+      for (const other of ways) {
+        for (const order of ['before', 'after'] as const) {
+          it(`is refused after a ${other.name} sign-in started at the same moment in a first-time browser (its start answered ${order})`, async () => {
+            // Both starts leave with no cookies, so each is given its own id.
+            const jar: Jar = new Map();
+            const a: Jar = new Map();
+            const b: Jar = new Map();
+            const slow = await way.begin(a, 'slow');
+            const later = await other.begin(b, 'later');
+            const take = (from: Jar) => { for (const [k, v] of from) jar.set(k, v); };
+            if (order === 'before') take(b); // the later one's answer is in already
+            take(a);
+            const asSent = new Map(jar); // the slow completion leaves here
+            take(b);
+            expect((await call(jar, later.url, later.payload)).statusCode).toBe(200);
+
+            const res = await call(asSent, slow.url, slow.payload);
+            expect(res.statusCode).toBe(409);
+            expect(res.cookies.map((c) => c.name)).not.toContain('universe_auth');
+            expect(await who(jar)).toBe('later');
+            expect(await sessions()).toBe(1);
+          });
+        }
+
+        it(`is refused when a ${other.name} sign-in started at the same moment finished before its own start was answered`, async () => {
+          const jar: Jar = new Map();
+          const a: Jar = new Map();
+          const slow = await way.begin(a, 'slow');
+          const later = await other.begin(jar, 'later');
+          expect((await call(jar, later.url, later.payload)).statusCode).toBe(200);
+          for (const [k, v] of a) jar.set(k, v);
+          expect((await call(jar, slow.url, slow.payload)).statusCode).toBe(409);
+          expect(await who(jar)).toBe('later');
+          expect(await sessions()).toBe(1);
+
+          // Holding two ids does not get in the way of the next sign-in.
+          const again = await way.begin(jar, 'slow');
+          expect((await call(jar, again.url, again.payload)).statusCode).toBe(200);
+          expect(await who(jar)).toBe('slow');
+          expect(await sessions()).toBe(1);
+          await call(jar, '/api/auth/signout');
+          expect(await sessions()).toBe(0);
+        });
+      }
+
+      it('is refused after a sign-out in a first-time browser that started two at once', async () => {
+        const jar: Jar = new Map();
+        const b: Jar = new Map();
+        const slow = await way.begin(jar, 'slow');
+        const asSent = new Map(jar);
+        await startDiscord(b);
+        for (const [k, v] of b) jar.set(k, v);
+        await call(jar, '/api/auth/signout');
+        expect((await call(asSent, slow.url, slow.payload)).statusCode).toBe(409);
+        expect(await sessions()).toBe(0);
+      });
+
       it('is refused when a first-time browser signs out before it lands', async () => {
         const jar: Jar = new Map();
         const slow = await way.begin(jar, 'slow');
@@ -223,6 +303,36 @@ describe('the order of sign-ins and sign-outs in one browser', () => {
     expect(await sessions()).toBe(0);
   });
 
+  it('two completions landing together leave one session', async () => {
+    for (let i = 0; i < 10; i++) {
+      const jar: Jar = new Map();
+      const b: Jar = new Map();
+      const token = await askLink(jar, `a${i}@example.com`);
+      await startDiscord(b);
+      for (const [k, v] of b) jar.set(k, v);
+      const codes = (await Promise.all([
+        send(jar, '/api/auth/email/complete', { token }),
+        send(jar, '/api/auth/supabase/complete', { code: `b${i}` }),
+      ])).map((res) => res.statusCode);
+      expect(codes.sort()).toEqual([200, 409]);
+      expect(await sessions()).toBe(i + 1);
+    }
+  });
+
+  it('a sign-in and a sign-out landing together never leave a session the sign-out missed', async () => {
+    for (let i = 0; i < 10; i++) {
+      const jar = await signedIn(`first${i}`);
+      const token = await askLink(jar, `slow${i}@example.com`);
+      const [done, out] = await Promise.all([
+        send(jar, '/api/auth/email/complete', { token }),
+        send(jar, '/api/auth/signout'),
+      ]);
+      expect([200, 409]).toContain(done.statusCode);
+      expect(out.statusCode).toBe(200);
+      expect(await sessions()).toBe(0);
+    }
+  });
+
   it('one browser never touches another', async () => {
     const one = await signedIn('one');
     const two = await signedIn('two');
@@ -234,14 +344,19 @@ describe('the order of sign-ins and sign-outs in one browser', () => {
   it('a sign-out that fails part-way changes nothing, so it is one step', async () => {
     const jar = await signedIn('first');
     const before = await db.selectFrom('sign_in_order').selectAll().execute();
-    await sql.raw("CREATE TRIGGER no_delete BEFORE DELETE ON auth_sessions BEGIN SELECT RAISE(ABORT, 'no'); END").execute(db);
+    if (dialect === 'postgres') {
+      await sql.raw("CREATE FUNCTION no_delete() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'no'; END $$").execute(db);
+      await sql.raw('CREATE TRIGGER no_delete BEFORE DELETE ON auth_sessions FOR EACH ROW EXECUTE FUNCTION no_delete()').execute(db);
+    } else {
+      await sql.raw("CREATE TRIGGER no_delete BEFORE DELETE ON auth_sessions BEGIN SELECT RAISE(ABORT, 'no'); END").execute(db);
+    }
     expect((await call(new Map(jar), '/api/auth/signout')).statusCode).toBe(500);
     expect(await db.selectFrom('sign_in_order').selectAll().execute()).toEqual(before);
     expect(await who(jar)).toBe('first');
   });
 
   it('a sign-out with a made-up browser id writes nothing', async () => {
-    const jar: Jar = new Map([['universe_order', 'a'.repeat(43)]]);
+    const jar: Jar = new Map([[browserIdCookie('universe_order', 'a'.repeat(43)), 'a'.repeat(43)]]);
     expect((await call(jar, '/api/auth/signout')).statusCode).toBe(200);
     expect(await db.selectFrom('sign_in_order').selectAll().execute()).toHaveLength(0);
   });
