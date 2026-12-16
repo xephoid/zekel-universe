@@ -247,6 +247,36 @@ describe('socket privacy', () => {
     expect(JSON.stringify(rest)).not.toContain('marker-of-the-ai');
   });
 
+  it("a private step is a human turn: the acting seat alone gets the prompt, the other waits", async () => {
+    // The engine reports a secret answer (a hidden pick, a reported hand) at
+    // a two-human table as 'awaiting_private_input'. Universe sends each seat
+    // its own payload anyway, so it is a human turn and nothing crosses.
+    fake.privateSteps = true;
+    const tableId = await twoHumanTable(userA, userB);
+    const sockA = client('user-a');
+    const sockB = client('user-b');
+    await Promise.all([connected(sockA), connected(sockB)]);
+    const openA = waitEvent(sockA, 'table_event');
+    const openB = waitEvent(sockB, 'table_event');
+    await Promise.all([join(sockA, tableId), join(sockB, tableId)]);
+    const [oa, ob] = await Promise.all([openA, openB]);
+    expect(oa.yourTurn).toBe(true);
+    expect(oa.legalMoves.length).toBeGreaterThan(0);
+    expect(ob.yourTurn).toBe(false);
+    expect(ob.legalMoves).toEqual([]);
+
+    const gotA = waitEvent(sockA, 'table_event');
+    const gotB = waitEvent(sockB, 'table_event');
+    expect(await move(sockA, tableId, 0)).toMatchObject({ ok: true });
+    const [evA, evB] = await Promise.all([gotA, gotB]);
+    expect(evA.yourTurn).toBe(false);
+    expect(evA.legalMoves).toEqual([]);
+    expect(evB.yourTurn).toBe(true);
+    expect(evB.legalMoves.length).toBeGreaterThan(0);
+    expect(JSON.stringify(evA)).not.toContain('secret-of-p2');
+    expect(JSON.stringify(evB)).not.toContain('secret-of-p1');
+  });
+
   it('one socket at two tables never receives a view for a seat it does not own', async () => {
     // At table 1, A owns seat 1 (B hosts). At table 2, A owns seat 0.
     const table1 = await twoHumanTable(userB, userA);

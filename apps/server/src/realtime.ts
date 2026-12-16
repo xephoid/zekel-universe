@@ -8,7 +8,7 @@
 // nothing lights up until the playback of the flow has caught up.
 
 import { sql, type Kysely } from 'kysely';
-import { EngineError } from '@universe/engine-client';
+import { EngineError, nextStepIsHuman } from '@universe/engine-client';
 import type { AiTurnResult, AppliedMove, MoveArg, NextStep, RulesBriefing as EngineBriefing } from '@universe/engine-client';
 import type { GameOverResult, LogLine, RulesBriefing, SeatPayload, TableEventKind, UnavailableMove } from '@universe/shared';
 import type { DB } from './db/schema.js';
@@ -308,7 +308,7 @@ export class Realtime {
         payload.briefing = briefingOf(state.rules_briefing);
       }
       if (briefings?.[playerId]) payload.briefing = briefings[playerId] ?? null;
-      const theirTurn = nextStep?.status === 'human_to_move' && nextStep.active_player_id === playerId;
+      const theirTurn = nextStepIsHuman(nextStep) && nextStep?.active_player_id === playerId;
       if (theirTurn) {
         const legal = await this.engine.getLegalMoves(sessionId, playerId, token);
         payload.legalMoves = legal.legal_moves;
@@ -700,7 +700,7 @@ export class Realtime {
     const token = await this.tableService.hostToken(tableId);
     const state = await this.engine.getState(table.engineSessionId, firstHuman?.enginePlayerId ?? 'p1', token);
     const nextStep = state.next_step ?? null;
-    if (nextStep?.status === 'human_to_move') {
+    if (nextStep && nextStepIsHuman(nextStep)) {
       // Whole when the last event already hands the turn to the player the
       // engine is waiting for.
       const expected = seats.find((s) => s.position === last.nextActorPosition);
