@@ -1809,12 +1809,13 @@ the seven whole days (UTC) before today, so two runs on one day agree.
   in the week it first ended. Each open browser sends its own event, so
   events are never counted.
 - **Multiplayer:** a completed game with `game_finished` from two or more
-  visitor ids. **Return player:** a visitor id that completes a game seven or
-  more days after its first completed one.
+  visitor ids. **Return player:** a visitor id that completes another game, at a
+  different table, seven or more days after its first completed one.
 - **Unattributed:** a visit with no `utm_source`. It stays on its own lines,
   split by the site the visitor came from.
 - **Left out:** events from any host but `zekel.games` (the PostHog project is
-  shared), and our own test visits, tagged `utm_source=t55-audit`.
+  shared), and our own test visits, tagged `utm_source=t55-audit`: one
+  tagged event leaves out its whole visit and every table that visit touched.
   `--include-audit` counts those too, to check the digest against a known
   game.
 - **No half reports.** If any page of events cannot be read, it prints no

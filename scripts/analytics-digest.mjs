@@ -16,8 +16,8 @@
 //                    browser sends its own, so events are never counted.
 //   multiplayer      a completed game with game_finished from two or more
 //                    different visitor ids
-//   return player    a visitor id that completes a game seven or more days
-//                    after its first completed one
+//   return player    a visitor id that completes another game (a different
+//                    table id) seven or more days after its first one
 //   unattributed     a visit with no utm_source, always on its own lines
 
 import { readFileSync } from 'node:fs';
@@ -74,14 +74,12 @@ export function siteEvents(raw) {
  * visits, and the tables they played at (whoever else sat there).
  */
 export function withoutAudit(events) {
-  const sessions = new Set();
-  const tables = new Set();
-  for (const e of events) {
-    if (!isAudit(e)) continue;
-    if (e.session) sessions.add(e.session);
-    if (e.table) tables.add(e.table);
-  }
-  return events.filter((e) => !isAudit(e) && !sessions.has(e.session) && !tables.has(e.table));
+  // Every tagged visit first, then every table those visits touched: a game
+  // event can lack the tag that an earlier or later event of its visit has.
+  const sessions = new Set(events.filter((e) => e.session && isAudit(e)).map((e) => e.session));
+  const ours = (e) => isAudit(e) || sessions.has(e.session);
+  const tables = new Set(events.filter((e) => e.table && ours(e)).map((e) => e.table));
+  return events.filter((e) => !ours(e) && !tables.has(e.table));
 }
 
 function sourceOf(props) {
@@ -120,10 +118,12 @@ export function summarize(events, start, end) {
   const firstByPerson = new Map();
   const returning = new Set();
   for (const e of finished) {
-    const t = tables.get(e.table);
-    if (t) t.people.add(e.who);
-    else tables.set(e.table, { first: e, people: new Set([e.who]) });
-    if (!e.who) continue;
+    if (!tables.has(e.table)) tables.set(e.table, { first: e, people: new Set() });
+    const { people } = tables.get(e.table);
+    // One visitor can send the same table's finish again after a reload; only
+    // the first is a game they completed.
+    if (!e.who || people.has(e.who)) continue;
+    people.add(e.who);
     if (!firstByPerson.has(e.who)) firstByPerson.set(e.who, e.at);
     else if (e.at >= start && e.at - firstByPerson.get(e.who) >= 7 * DAY) returning.add(e.who);
   }
@@ -141,7 +141,7 @@ export function summarize(events, start, end) {
     visitsThatFinished: distinct(named('game_finished').map((e) => e.session)),
     started: distinct(named('game_started').map((e) => e.table)),
     completed: completed.length,
-    multiplayer: completed.filter((t) => [...t.people].filter(Boolean).length >= 2).length,
+    multiplayer: completed.filter((t) => t.people.size >= 2).length,
     returning: returning.size,
     finishedWithoutTable: named('game_finished').filter((e) => !e.table).length,
     completedByGame: tally(completed.map((t) => clean(t.first.props.game) ?? 'not recorded')),

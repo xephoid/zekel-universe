@@ -57,6 +57,15 @@ test('a return player finishes again seven days after the first time, not sooner
   assert.equal(week([finish(START - 20 * DAY, 'a', 't1'), finish(START - DAY, 'a', 't2')]).returning, 0);
 });
 
+test('the same game finished again after a reload does not make a return player', () => {
+  const first = START + DAY - 7 * DAY;
+  const again = [finish(first, 'a', 't1'), finish(first + 7 * DAY, 'a', 't1')];
+  assert.equal(week(again).returning, 0);
+  assert.equal(week(again).completed, 0);
+  // A different game after that still counts.
+  assert.equal(week([...again, finish(first + 8 * DAY, 'a', 't2')]).returning, 1);
+});
+
 test('other sites in the shared project are left out', () => {
   const s = week([finish(START, 'a', 't1', { $host: undefined }), finish(START, 'a', 't2', { $host: 'localhost:5173' })]);
   assert.equal(s.completed, 0);
@@ -96,6 +105,28 @@ test('our tagged test visits go, with their whole visit and table', () => {
     finish(START + 4, 'real', 't2'),
   ]));
   assert.deepEqual(kept.map((e) => e.who), ['real']);
+});
+
+test('a table is ours when only another event of the visit has the tag', () => {
+  const tagged = raw('$pageview', START + 5, 'us', { utm_source: 't55-audit' });
+  const others = [finish(START + 8, 'other', 't1'), finish(START + 9, 'other', 't2'), finish(START + 10, 'real', 't3')];
+  const kept = withoutAudit(siteEvents([
+    // One untagged event before the tagged one, one after it.
+    raw('game_started', START + 1, 'us', { table_id: 't1' }),
+    tagged,
+    finish(START + 7, 'us', 't2'),
+    ...others,
+  ]));
+  assert.deepEqual(kept.map((e) => e.table), ['t3']);
+});
+
+test('tagged events with no visit or table id do not take others with them', () => {
+  const kept = withoutAudit(siteEvents([
+    raw('$pageview', START, 'us', { utm_source: 't55-audit', $session_id: undefined }),
+    raw('$pageview', START + 1, 'real', { $session_id: undefined }),
+    finish(START + 2, 'real', 't1', { $session_id: undefined }),
+  ]));
+  assert.deepEqual(kept.map((e) => e.who), ['real', 'real']);
 });
 
 test('text from events cannot carry markup, links or control characters', () => {
