@@ -24,10 +24,15 @@ export function SignInPage() {
   const forFriends = /friends=1/.test(next);
   const [providers, setProviders] = useState<SignInProvider[]>([]);
   const [leaving, setLeaving] = useState<SignInProvider | null>(null);
+  // That answer also gives a first-time browser the cookie a sign-in needs
+  // to start, so the email button waits for it. If the question fails, the
+  // button works anyway and the server says to press again.
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let live = true;
-    api.authProviders().then((r) => { if (live) setProviders(r.providers); }).catch(() => undefined);
+    api.authProviders().then((r) => { if (live) setProviders(r.providers); }).catch(() => undefined)
+      .finally(() => { if (live) setReady(true); });
     return () => { live = false; };
   }, []);
 
@@ -83,7 +88,7 @@ export function SignInPage() {
               <label htmlFor="email" className="label" style={{ fontSize: 13, fontWeight: 600 }}>Email</label>
               <div className="inline-row">
                 <input id="email" className="input" type="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
-                <button className="btn green" type="submit" style={{ whiteSpace: 'nowrap' }}>Email me a sign-in link</button>
+                <button className="btn green" type="submit" disabled={!ready} style={{ whiteSpace: 'nowrap' }}>Email me a sign-in link</button>
               </div>
               {err && <p className="error">{err}</p>}
             </form>

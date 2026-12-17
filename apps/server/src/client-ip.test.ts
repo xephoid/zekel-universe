@@ -10,6 +10,7 @@ import { ConsoleMailer } from './email.js';
 import { buildApp, type UniverseApp } from './app.js';
 import { FakeEngine } from './test-engine.js';
 import { loadConfig, parseClientIpHeader } from './config.js';
+import { orderCookie } from './test-browser.js';
 
 const ORIGIN = 'http://localhost:5173';
 
@@ -35,8 +36,8 @@ describe('client address for the per-client limits', () => {
   const newGuest = (headers: Record<string, string> = {}) =>
     app.fastify.inject({ method: 'POST', url: '/api/guests', headers: { origin: ORIGIN, ...headers } }).then((r) => r.statusCode);
   let n = 0;
-  const askLink = (headers: Record<string, string> = {}) => app.fastify.inject({
-    method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN, ...headers }, payload: { email: `p${n++}@example.com` },
+  const askLink = async (headers: Record<string, string> = {}) => app.fastify.inject({
+    method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN, cookie: await orderCookie(app, headers), ...headers }, payload: { email: `p${n++}@example.com` },
   }).then((r) => r.statusCode);
 
   it('with the header set, two clients get separate guest and link budgets', async () => {
