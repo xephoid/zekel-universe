@@ -23,7 +23,7 @@ export interface DatabaseClient {
 }
 
 /** Bump when the DDL below changes in a way an existing database cannot absorb. */
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 export function parseDatabaseUrl(url: string): { dialect: DatabaseDialect; target: string } {
   const trimmed = url.trim();
@@ -68,9 +68,15 @@ const TABLES: string[] = [
     token_hash text NOT NULL,
     created_at text NOT NULL,
     expires_at text NOT NULL,
-    link_hash text
+    link_hash text,
+    browser_hash text
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS auth_sessions_token ON auth_sessions(token_hash)`,
+  `CREATE TABLE IF NOT EXISTS sign_in_order (
+    browser_hash text PRIMARY KEY,
+    turn integer NOT NULL,
+    updated_at text NOT NULL
+  )`,
   `CREATE TABLE IF NOT EXISTS guests (
     id text PRIMARY KEY,
     token_hash text NOT NULL,
@@ -86,7 +92,9 @@ const TABLES: string[] = [
     email text NOT NULL,
     created_at text NOT NULL,
     expires_at text NOT NULL,
-    nonce_hash text
+    nonce_hash text,
+    browser_hash text,
+    start_turn integer
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS sign_in_links_token ON sign_in_links(token_hash)`,
   `CREATE TABLE IF NOT EXISTS friendships (
@@ -253,6 +261,13 @@ const MIGRATIONS: Record<number, MigrationStep[]> = {
       await trx.updateTable('schema_version').set({ version: 9 }).execute();
     });
   }],
+  // A browser's sign-ins and sign-outs happen in order (T38). The
+  // sign_in_order table is new, so the CREATE TABLE list above makes it.
+  10: [
+    addColumn('auth_sessions', 'browser_hash', 'text'),
+    addColumn('sign_in_links', 'browser_hash', 'text'),
+    addColumn('sign_in_links', 'start_turn', 'integer'),
+  ],
 };
 
 /** Give the first two listed games with a designer, by name, featured places

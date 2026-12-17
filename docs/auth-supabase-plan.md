@@ -19,7 +19,9 @@ limits per IP address. The security work in T34, T35 and T36 stays as it is.
 reaches the browser,** and the browser needs no Supabase library.
 
 1. The sign-in page shows "Sign in with Discord" and "Sign in with Google"
-   when `GET /api/auth/providers` lists them.
+   when `GET /api/auth/providers` lists them. That answer also gives a
+   first-time browser the cookie that puts its sign-ins and sign-outs in
+   order (`apps/server/src/signInOrder.ts`); no sign-in starts without it.
 2. A button calls `POST /api/auth/supabase/start`. The server makes a PKCE
    secret, keeps it in this browser in an HttpOnly cookie (`universe_oauth`,
    ten minutes; page scripts cannot read it), and answers with Supabase's
