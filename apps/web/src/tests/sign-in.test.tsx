@@ -239,7 +239,9 @@ describe('the sign-in landing page', () => {
     const input = await screen.findByLabelText('Email');
     const { fireEvent } = await import('@testing-library/react');
     fireEvent.change(input, { target: { value: 'a@example.com' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Email me a sign-in link' }));
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Email me a sign-in link' });
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
     expect(await screen.findByText(/Open it in this browser/)).toBeTruthy();
   });
 });
