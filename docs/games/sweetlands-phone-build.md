@@ -175,9 +175,9 @@ Same `TurnPanel` and `Hand`, phone styles and three layout changes:
   `Phone-Choose.dc.html`). Each `.sl-option` is at least 46 px: its number,
   the piece's name and where it goes from the engine's `landing` (the
   destination's color, or "road", "castle", the treat), and under it the
-  engine's own description clamped to two lines, with the whole sentence as
-  the button's accessible name. Six choices fit without scrolling at
-  390 × 844; more scroll inside the panel. "Put back" is a 44 px button on
+  engine's whole description. Neither is cut: the button grows to fit its
+  words (since `@zekel/sweetlands-imperium` 0.1.8), and the panel scrolls
+  when the choices are taller than it. "Put back" is a 44 px button on
   the panel's title row.
 - **After a choice** (`Phone-Zoom.dc.html`): the board zooms to it, the panel
   shows the choice and the action's own buttons ("Move and battle", "Just
@@ -191,7 +191,8 @@ Same `TurnPanel` and `Hand`, phone styles and three layout changes:
   showing the card's name only (the "Best with …" line is the accessible
   name and in the How to play tab). Seven or more cards scroll sideways
   inside the hand, never the page. The token, deck and discard counts sit on
-  the hand's title row; the "Trade 4 cards" button moves into the panel's
+  the hand's title row, and the hint ("Tap a card to see where…") has the
+  line under it to itself; the "Trade 4 cards" button moves into the panel's
   quiet buttons when the engine lists it.
 
 ### 6. The menu's two tabs
