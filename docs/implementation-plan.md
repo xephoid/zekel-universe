@@ -1778,9 +1778,17 @@ audit. Same scope, same spec.
 - **The turn pill still stops at two lines.** The games' own labels are
   short (about 30 characters at most); the spec measures one of them. "Waiting
   on" a player with a very long name may be cut.
-- **Left for the game packages:** Warble Way's own 40 px buttons, and Word
-  Debauchee's 8 px gap between placed tiles and its clue values that break in
-  the middle of a word.
+- **In the game packages:** Warble Way's own 40 px buttons, and Word
+  Debauchee's 8 px gap between placed tiles and its clue values that broke in
+  the middle of a word, are fixed in `@zekel/warble-way-galaxy` 0.1.7 and
+  `@zekel/word-debauchee` 0.1.2.
+
+**Whole games on a phone.** `e2e/word-debauchee-phone.spec.ts`,
+`e2e/warble-way-phone.spec.ts` and `e2e/cybernoir-phone.spec.ts` each play one
+game at 390 x 844 with touch, against a real engine, to the end screen. The
+first two also check the fixes above, so they need those package versions and
+fail on older ones. The squares of Warble Way's ruin map stay under 44 px: the
+whole map has to fit the phone's width.
 
 **The phone audit, run again (2026-12-15).** All seven games have a phone
 layout on the live site and can be played there. The report, what is left to
