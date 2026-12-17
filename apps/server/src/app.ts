@@ -1771,8 +1771,7 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
   /** The catalog as the page tags, sitemap and schema.org data need it. A
    *  game's lastmod is its newest designer post's date. A cover drawn as SVG
    *  (which link previews do not show) is shared as the PNG beside it when
-   *  the build has one. A share card is used when the build has one for the
-   *  game (scripts/marketing/cards.mjs draws them). Kept for a minute, so a stream of page loads does not
+   *  the build has one. Kept for a minute, so a stream of page loads does not
    *  read the database on each one; an admin edit shows within a minute. */
   let seoCache: { at: number; games: Promise<SeoGame[]> } | null = null;
   function seoGames(): Promise<SeoGame[]> {
@@ -1799,6 +1798,7 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
         const png = image.replace(/\.svg$/i, '.png');
         image = existsSync(path.join(webDist, png)) ? png : null;
       }
+      // scripts/marketing/cards.mjs draws these; not every game has one.
       const card = `/art/share/${g.engineGameId}.jpg`;
       return {
         id: g.engineGameId,
