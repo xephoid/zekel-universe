@@ -84,6 +84,21 @@ describe('the sign-in page', () => {
     expect(screen.queryByText('Sign in with Discord')).toBeNull();
   });
 
+  it('a link can be asked for only once the server has answered the page, which gives the browser its id', async () => {
+    let answer!: () => void;
+    const held = new Promise<void>((done) => { answer = done; });
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/auth/providers') { await held; return json({ providers: [] }); }
+      return url === '/api/me' ? json(GUEST) : json({ error: 'not_found' }, 404);
+    }));
+    renderAt('/signin', <SignInPage />, '/signin');
+    const button = await screen.findByRole<HTMLButtonElement>('button', { name: 'Email me a sign-in link' });
+    expect(button.disabled).toBe(true);
+    answer();
+    await waitFor(() => expect(button.disabled).toBe(false));
+  });
+
   it('a button asks the server where to go, remembers where the player was going, and leaves', async () => {
     stubServer();
     renderAt('/signin?next=%2Ftables', <SignInPage />, '/signin');
