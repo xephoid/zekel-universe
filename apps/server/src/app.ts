@@ -1798,6 +1798,8 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
         const png = image.replace(/\.svg$/i, '.png');
         image = existsSync(path.join(webDist, png)) ? png : null;
       }
+      // scripts/marketing/cards.mjs draws these; not every game has one.
+      const card = `/art/share/${g.engineGameId}.jpg`;
       return {
         id: g.engineGameId,
         name: g.name,
@@ -1807,6 +1809,7 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
         playTime: g.playTime,
         tags: g.tags,
         image,
+        shareCard: existsSync(path.join(webDist, card)) ? card : null,
         designerName: g.designerName,
         listed: g.visibility === 'public',
         lastmod: (newest.get(g.engineGameId) ?? fallback).slice(0, 10),
