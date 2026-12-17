@@ -94,18 +94,11 @@ The by-turns spec waits for the nudge email, so that server also needs
 `TURN_NUDGE_DELAY_MS=0` and `TURN_NUDGE_SWEEP_MS=1000`, as CI sets them.
 
 The engine listens on every network interface. To keep a test engine on this
-machine only, load `e2e/loopback-only.cjs` from this repository first. With
-the games in a [zekel-games](https://github.com/xephoid/zekel-games) checkout,
-run there, after `pnpm install && pnpm build`:
-
-```sh
-SESSION_STORE=memory MCP_TRANSPORT=http PORT=8787 MCP_BEARER_TOKEN=<token> \
-  node --require <path to zekel-universe>/e2e/loopback-only.cjs examples/serve.mjs
-```
-
-Start it before the server, which reads the list of games once, as it starts.
-Its log line still says `0.0.0.0`; that text is fixed. `netstat -an` shows the
-real address, `127.0.0.1:8787`.
+machine only, start it from the engine checkout with
+`node --import file:///<full path to this repo>/e2e/loopback-only.mjs <start file>`
+(on Mac and Linux, where the path starts with a slash, `file://` and the path).
+Start the engine before the server, which reads the list of games once, as it
+starts.
 
 ## The full stack in Docker
 

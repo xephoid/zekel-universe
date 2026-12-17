@@ -72,6 +72,13 @@ p { margin: 0; }
 /* A rulebook never pushes the page sideways: on a very narrow phone, anything
    wider than the screen scrolls inside the book. */
 .rules-book { min-width: 0; max-width: 100%; overflow-x: auto; }
+/* Neither Guts nor Gears' table screen and its rulebook share two class names,
+   and the table's rules reach the rulebook: a 420px limit that cuts the map,
+   the treaties and the unit lists short, and padding that pushes the piece
+   icons off centre. Undone here; not needed once the game renames its table's
+   classes. */
+.rules-book .ngr-scroll { max-height: none; padding-right: 0; }
+.rules-book .ngr-token { padding: 0; }
 @media (max-width: 480px) { .page.rules-wide { padding-left: 8px; padding-right: 8px; } }
 
 /* The site footer sits at the bottom of short pages and after long ones. */
