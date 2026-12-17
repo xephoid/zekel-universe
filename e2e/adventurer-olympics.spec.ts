@@ -6,6 +6,10 @@
 // placed, and checks Draw, Roll and a placement each happened.
 
 import { test, expect, type Page } from '@playwright/test';
+import { checkSlots } from './ao-slots';
+
+// The window sizes the placement check runs at, besides the test's own.
+const PLACEMENT_SIZES = [{ width: 1280, height: 720 }, { width: 1024, height: 768 }];
 
 type Did = 'draw' | 'roll' | 'place' | 'slot' | 'step' | 'button' | null;
 
@@ -67,9 +71,25 @@ test('a guest plays Adventurer Olympics against the AI from Play now to the end 
   await settings.getByRole('button', { name: 'Close' }).click();
 
   const did: Record<string, number> = {};
+  let placements = 0;
   for (let i = 0; i < 3000; i++) {
     if (await page.getByRole('dialog', { name: 'Game over' }).isVisible()) break;
     if (await page.getByText(/^Your (move|turn)/).isVisible()) {
+      // A tile waiting for a slot: no part of a slot on view may be covered, at
+      // this window size or the smaller desktop ones, and at each size some
+      // slot must really have been looked at.
+      if (await page.locator('.zk-hex.ghost.zk-lit').count()) {
+        const own = page.viewportSize()!;
+        for (const size of [own, ...PLACEMENT_SIZES]) {
+          if (size !== own) { await page.setViewportSize(size); await page.waitForTimeout(150); }
+          const { sampled, covered } = await checkSlots(page);
+          expect(covered).toEqual([]);
+          expect(sampled, `slots on view at ${size.width}x${size.height}`).toBeGreaterThan(0);
+        }
+        await page.setViewportSize(own);
+        await page.waitForTimeout(150);
+        placements++;
+      }
       const d = await takeTurnStep(page);
       if (d) { did[d] = (did[d] ?? 0) + 1; await page.waitForTimeout(120); continue; }
     }
@@ -82,5 +102,7 @@ test('a guest plays Adventurer Olympics against the AI from Play now to the end 
   expect(did['roll'] ?? 0).toBeGreaterThan(0);
   expect(did['place'] ?? 0).toBeGreaterThan(0);
   expect(did['step'] ?? 0).toBeGreaterThan(0);
+  // Placements were checked, at every size (a covered slot fails above).
+  expect(placements).toBeGreaterThan(0);
   await expect(dialog.getByRole('button', { name: 'Play again' })).toBeVisible();
 });
