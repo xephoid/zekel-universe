@@ -48,8 +48,9 @@ export const SIGNIN_COOKIE = 'universe_signin';
 export const OAUTH_COOKIE = 'universe_oauth';
 /** How long a Discord or Google sign-in may take, start to finish. */
 const OAUTH_TTL_S = 10 * 60;
-/** Starts the name of each cookie holding an id of the browser, for ordering
- *  its sign-ins and sign-outs (T38, signInOrder.ts). Never cleared. */
+/** Starts the name of each cookie holding an id of the browser and its
+ *  number, for ordering its sign-ins and sign-outs (T38, signInOrder.ts).
+ *  Cleared only when the server no longer knows the id. */
 export const ORDER_COOKIE = 'universe_order';
 /** Where the Discord or Google sign-in in progress began (signInOrder.ts). */
 export const OAUTH_ORDER_COOKIE = 'universe_oauth_order';
@@ -57,9 +58,9 @@ const ORDER_COOKIE_MAX_AGE_S = 365 * 24 * 60 * 60;
 const GUEST_COOKIE_MAX_AGE_S = Math.floor(GUEST_TTL_MS / 1000);
 
 import {
-  attemptValue, browserIdCookie, browserIdsIn, bumpTurns, ensureRow, isCurrent, newBrowserId, parseAttempt,
-  startAttempt, takeTurn,
-  type SignInAttempt,
+  attemptValue, browserIdCookie, browserIdValue, bumpTurns, giveId, heldIdsIn, isCurrent, parseAttempt,
+  startAttempt, takeTurn, turnsOf, ensureRow,
+  type HeldId, type SignInAttempt,
 } from './signInOrder.js';
 import { DESIGNERS, ZEKEL_GAMES, ZEKEL_UPDATES } from './storefront.js';
 import { isAdminUser, registerAdmin } from './admin.js';
@@ -79,7 +80,7 @@ export interface BuildAppOptions {
   io?: SocketServer; // injected in tests; created by index.ts in production
   logger?: boolean;
   /** abuse limits, lowered in tests */
-  limits?: { guestsPerIp?: number; tablesPerPrincipal?: number; lookupsPerUser?: number; linksPerIp?: number };
+  limits?: { guestsPerIp?: number; tablesPerPrincipal?: number; lookupsPerUser?: number; linksPerIp?: number; browsersPerIp?: number };
   /** A header the hosting platform writes with the client's address, such
    *  as cf-connecting-ip on Render; it keys the per-client limits. Unset:
    *  the socket's peer address. X-Forwarded-For is never read. */
@@ -185,6 +186,8 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
   const linkLimiter = new RateLimiter(5, 15 * 60 * 1000);
   const linkIpLimiter = new RateLimiter(opts.limits?.linksPerIp ?? 30, 15 * 60 * 1000);
   const supabaseIpLimiter = new RateLimiter(opts.limits?.linksPerIp ?? 30, 15 * 60 * 1000);
+  // Browsers given an id for signing in, which stores a row each.
+  const browserIpLimiter = new RateLimiter(opts.limits?.browsersPerIp ?? 60, 15 * 60 * 1000);
   const guestLimiter = new RateLimiter(opts.limits?.guestsPerIp ?? 30, 15 * 60 * 1000);
   const tableLimiter = new RateLimiter(opts.limits?.tablesPerPrincipal ?? 30, 60 * 60 * 1000);
   const referenceCache = new Map<string, GameReferenceResponse>();
@@ -547,31 +550,61 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
   }
 
   const orderCookiePrefix = opts.secureCookies ? `__Host-${ORDER_COOKIE}` : ORDER_COOKIE;
-  const browserIdsOf = (req: FastifyRequest) => browserIdsIn(orderCookiePrefix, req.cookies);
-  const setBrowserId = (reply: FastifyReply, id: string) => {
-    reply.setCookie(browserIdCookie(orderCookiePrefix, id), id, { ...cookieOptions, maxAge: ORDER_COOKIE_MAX_AGE_S });
+  const heldIdsOf = (req: FastifyRequest) => heldIdsIn(orderCookiePrefix, req.cookies);
+  const setBrowserId = (reply: FastifyReply, id: string, turn: number) => {
+    reply.setCookie(browserIdCookie(orderCookiePrefix, id), browserIdValue(id, turn), { ...cookieOptions, maxAge: ORDER_COOKIE_MAX_AGE_S });
   };
-  /** A sign-in starts in this browser, which holds `ids`: note where its
-   *  order stands. */
-  async function beginAttempt(reply: FastifyReply, ids: string[]): Promise<SignInAttempt> {
-    for (const id of ids) setBrowserId(reply, id);
-    return startAttempt(db, ids);
+  /** Tell the browser the numbers its ids have now, where they differ from
+   *  what it sent. */
+  const showTurns = (reply: FastifyReply, held: HeldId[], turns: Map<string, number>) => {
+    for (const h of held) {
+      const turn = turns.get(h.browserHash);
+      if (turn !== undefined && turn !== h.turn) setBrowserId(reply, h.id, turn);
+    }
+  };
+  /** Make the browser ready to start a sign-in: its ids' numbers as they are
+   *  now, or a new id when the server knows none of them. False when this
+   *  client has been given too many. */
+  async function readyBrowser(req: FastifyRequest, reply: FastifyReply): Promise<boolean> {
+    const held = heldIdsOf(req);
+    const turns = await turnsOf(db, held.map((h) => h.browserHash));
+    showTurns(reply, held, turns);
+    for (const h of held) {
+      // Unused for so long that it was dropped, as its sessions were.
+      if (!turns.has(h.browserHash)) reply.clearCookie(browserIdCookie(orderCookiePrefix, h.id), cookieOptions);
+    }
+    if (turns.size) return true;
+    if (!browserIpLimiter.allow(`ip:${clientIp(req)}`)) return false;
+    const given = await giveId(db);
+    setBrowserId(reply, given.id, given.turn);
+    return true;
   }
-  /** A start from a browser with no id starts nothing: a sign-out sent before
-   *  this answer arrived would carry no id and could not stop it. The answer
-   *  gives the id, and the player presses again. The page must not do that
-   *  for them: the press would then count as later than such a sign-out. */
-  const refuseNotReady = (reply: FastifyReply) => {
-    setBrowserId(reply, newBrowserId());
-    return reply.code(409).send({
-      error: 'sign_in_not_ready',
-      message: 'This browser was not ready to sign in yet. Try again. If this keeps happening, allow cookies for this site.',
-    });
-  };
+  /** A sign-in starts in this browser. Null when it cannot: the refusal is
+   *  sent, nothing is started, and the browser is made ready, so pressing
+   *  again works. The page must not do that for the player: the press would
+   *  then count as later than a sign-out this start came before. */
+  async function beginAttempt(req: FastifyRequest, reply: FastifyReply): Promise<SignInAttempt | null> {
+    const held = heldIdsOf(req);
+    const attempt = await startAttempt(db, held);
+    if (attempt === 'overtaken' || attempt === 'no_id') {
+      if (!(await readyBrowser(req, reply))) {
+        void reply.code(429).send({ error: 'too_many_requests', message: 'Try again in a few minutes.' });
+      } else if (attempt === 'overtaken') {
+        void refuseOvertaken(reply);
+      } else {
+        void reply.code(409).send({
+          error: 'sign_in_not_ready',
+          message: 'This browser was not ready to sign in yet. Try again. If this keeps happening, allow cookies for this site.',
+        });
+      }
+      return null;
+    }
+    return attempt;
+  }
   /** Whether something later has overtaken the attempt. One from before
    *  attempts were recorded (null) is not ordered. */
   const isOvertaken = async (req: FastifyRequest, attempt: SignInAttempt | null): Promise<boolean> =>
-    !!attempt && !(await isCurrent(db, attempt, browserIdsOf(req).map(hashToken)));
+    !!attempt && !(await isCurrent(db, attempt, heldIdsOf(req).map((h) => h.browserHash)));
   const refuseOvertaken = (reply: FastifyReply) => reply.code(409).send({
     error: 'sign_in_overtaken',
     message: 'You signed in or out in this browser after this sign-in began. Start again if you still want it.',
@@ -601,11 +634,14 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
   ): Promise<{ userId: string } | null | 'overtaken'> {
     const revocation = beginRevocation(reply);
     // The attempt names the browser; an older attempt takes a cookie's id.
-    const heldIds = browserIdsOf(req);
-    const freshId = attempt || heldIds.length ? null : newBrowserId();
-    const browserHash = attempt?.browserHash ?? hashToken(freshId ?? heldIds[0]!);
-    const browsers = [...new Set([browserHash, ...heldIds.map(hashToken)])];
-    let outcome: { userId: string; sessionToken: string } | null | 'overtaken';
+    const held = heldIdsOf(req);
+    if (!attempt && !held.length) {
+      const id = newToken();
+      held.push({ id, browserHash: hashToken(id), turn: 0 });
+    }
+    const browserHash = attempt?.browserHash ?? held[0]!.browserHash;
+    const browsers = [...new Set([browserHash, ...held.map((h) => h.browserHash)])];
+    let outcome: { userId: string; sessionToken: string; turns: Map<string, number> } | null | 'overtaken';
     const stop = new Error('sign-in stopped'); // rolls the transaction back
     try {
       const oldAuth = req.cookies[AUTH_COOKIE];
@@ -630,10 +666,9 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
       let stopped: null | 'overtaken' = null;
       outcome = await db.transaction().execute(async (trx) => {
         // First, so a sign-out at the same moment waits for this or wins.
-        if (!attempt) {
-          await ensureRow(trx, browserHash);
-          await bumpTurns(trx, browsers);
-        } else if (!(await takeTurn(trx, attempt, browsers))) {
+        if (!attempt) await ensureRow(trx, browserHash);
+        const turns = attempt ? await takeTurn(trx, attempt, browsers) : await bumpTurns(trx, browsers);
+        if (!turns) {
           stopped = 'overtaken';
           throw stop;
         }
@@ -662,7 +697,7 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
           expires_at: new Date(Date.now() + SESSION_TTL_MS).toISOString(), link_hash: linkHash,
           browser_hash: browserHash,
         }).execute();
-        return { userId, sessionToken };
+        return { userId, sessionToken, turns };
       }).catch((e: unknown) => {
         if (e === stop) return stopped;
         throw e;
@@ -671,7 +706,7 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
       revocation.settled();
     }
     if (!outcome || outcome === 'overtaken') return outcome;
-    if (freshId) setBrowserId(reply, freshId);
+    showTurns(reply, held, outcome.turns);
     reply.setCookie(AUTH_COOKIE, outcome.sessionToken, { ...cookieOptions, maxAge: Math.floor(SESSION_TTL_MS / 1000) });
     return { userId: outcome.userId };
   }
@@ -682,8 +717,8 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return reply.code(400).send({ error: 'email_required' });
     }
-    const ids = browserIdsOf(req);
-    if (!ids.length) return refuseNotReady(reply);
+    const attempt = await beginAttempt(req, reply);
+    if (!attempt) return reply;
     if (!linkLimiter.allow(`email:${email}`) || !linkIpLimiter.allow(`ip:${clientIp(req)}`)) {
       return reply.code(429).send({ error: 'too_many_requests', message: 'Try again in a few minutes.' });
     }
@@ -691,7 +726,7 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
     // One nonce per browser: asking twice keeps the first link working.
     const held = req.cookies[signinCookieName];
     const nonce = isWellFormedNonce(held) ? held : newToken();
-    const token = await issueSignInLink(db, email, nonce, await beginAttempt(reply, ids));
+    const token = await issueSignInLink(db, email, nonce, attempt);
     reply.setCookie(signinCookieName, nonce, { ...signinCookieOptions, maxAge: Math.floor(LINK_TTL_MS / 1000) });
     const url = `${opts.appOrigin}/signin/complete#token=${encodeURIComponent(token)}`;
     await opts.mailer.send({
@@ -738,9 +773,10 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
 
   // Which other ways to sign in this server offers, for the sign-in page.
   // The page asks before it lets the player start, so this is also where a
-  // first-time browser gets its id (signInOrder.ts). Nothing is stored.
+  // first-time browser gets its id, and any other the numbers its ids have
+  // now (signInOrder.ts). A client given too many ids still gets the list.
   app.get('/api/auth/providers', async (req, reply) => {
-    if (!browserIdsOf(req).length) setBrowserId(reply, newBrowserId());
+    await readyBrowser(req, reply);
     return { providers: opts.supabase ? [...SIGN_IN_PROVIDERS] : [] };
   });
 
@@ -772,10 +808,9 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
     if (oauthLimit(req, reply)) return reply;
     const body = (req.body ?? {}) as { provider?: unknown };
     if (!isSignInProvider(body.provider)) return reply.code(400).send({ error: 'unknown_provider' });
-    const ids = browserIdsOf(req);
-    if (!ids.length) return refuseNotReady(reply);
+    const attempt = await beginAttempt(req, reply);
+    if (!attempt) return reply;
     const { verifier, challenge } = newPkcePair();
-    const attempt = await beginAttempt(reply, ids);
     reply.setCookie(oauthOrderCookieName, attemptValue(attempt), { ...cookieOptions, path: '/', maxAge: OAUTH_TTL_S });
     reply.setCookie(oauthCookieName, verifier, { ...cookieOptions, path: '/', maxAge: OAUTH_TTL_S });
     return { url: opts.supabase.authorizeUrl(body.provider, `${opts.appOrigin}/auth/callback`, challenge) };
@@ -877,7 +912,7 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
     // browser has and moves its number on, so a sign-in started before it is
     // refused and one whose answer is still on the way no longer works. All
     // in one transaction: a later sign-in comes wholly before or after.
-    const heldIds = browserIdsOf(req);
+    const held = heldIdsOf(req);
     const revocation = beginRevocation(reply);
     try {
       const token = req.cookies[AUTH_COOKIE];
@@ -892,15 +927,15 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
       const session = tokenHash
         ? await db.selectFrom('auth_sessions').select('browser_hash').where('token_hash', '=', tokenHash).executeTakeFirst()
         : undefined;
-      const browsers = [...new Set([...heldIds.map(hashToken), ...(session?.browser_hash ? [session.browser_hash] : [])])];
+      const browsers = [...new Set([...held.map((h) => h.browserHash), ...(session?.browser_hash ? [session.browser_hash] : [])])];
       if (browsers.length) {
         for (const s of await db.selectFrom('auth_sessions').select('token_hash').where('browser_hash', 'in', browsers).execute()) {
           revocation.add(credentialRoom({ kind: 'session', tokenHash: s.token_hash }));
         }
       }
-      await db.transaction().execute(async (trx) => {
+      const turns = await db.transaction().execute(async (trx) => {
         // The numbers first, which holds back a sign-in until this is done.
-        await bumpTurns(trx, browsers);
+        const moved = await bumpTurns(trx, browsers);
         if (tokenHash) await trx.deleteFrom('auth_sessions').where('token_hash', '=', tokenHash).execute();
         if (browsers.length) {
           const ended = await trx.deleteFrom('auth_sessions').where('browser_hash', 'in', browsers).returning('token_hash').execute();
@@ -909,7 +944,9 @@ export function buildApp(opts: BuildAppOptions): UniverseApp {
         if (guest && !guest.upgraded_to_user_id) {
           await trx.updateTable('guests').set({ expires_at: now() }).where('id', '=', guest.id).execute();
         }
+        return moved;
       });
+      showTurns(reply, held, turns);
     } finally {
       revocation.settled();
     }

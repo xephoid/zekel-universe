@@ -151,7 +151,7 @@ describe('sign-in binding and socket revocation', () => {
 
   /** Ask for a link from a browser holding `cookie`; returns the token and the nonce cookie. */
   async function askForLink(email: string, cookie?: string): Promise<{ token: string; nonce: string }> {
-    const res = await post('/api/auth/email/link', [cookie, orderCookie()].filter(Boolean).join('; '), { email });
+    const res = await post('/api/auth/email/link', [cookie, await orderCookie(app)].filter(Boolean).join('; '), { email });
     expect(res.statusCode).toBe(200);
     const url = /https?:\/\/\S+/.exec(mailer.sent[mailer.sent.length - 1]!.text)![0];
     return { token: decodeURIComponent(url.split('#token=')[1]!), nonce: cookieOf(res, 'universe_signin')! };
@@ -390,7 +390,7 @@ describe('sign-in binding and socket revocation', () => {
   });
 
   it('the start cookie is HttpOnly, SameSite=Lax, short-lived, and kept when the browser asks twice', async () => {
-    const first = await post('/api/auth/email/link', orderCookie(), { email: 'a@example.com' });
+    const first = await post('/api/auth/email/link', await orderCookie(app), { email: 'a@example.com' });
     const raw = setCookies(first).find((c) => c.startsWith('universe_signin='))!;
     expect(raw).toMatch(/HttpOnly/i);
     expect(raw).toMatch(/SameSite=Lax/i);
@@ -401,7 +401,7 @@ describe('sign-in binding and socket revocation', () => {
 
     // Asking again from the same browser keeps the same nonce, so the first
     // mail's link still works there.
-    const second = await post('/api/auth/email/link', `${nonce}; ${orderCookie()}`, { email: 'a@example.com' });
+    const second = await post('/api/auth/email/link', `${nonce}; ${await orderCookie(app)}`, { email: 'a@example.com' });
     expect(cookieOf(second, 'universe_signin')).toBe(nonce);
     expect((await post('/api/auth/email/complete', nonce, { token: firstToken })).statusCode).toBe(200);
   });
@@ -409,7 +409,7 @@ describe('sign-in binding and socket revocation', () => {
   it('over HTTPS the start cookie is Secure and carries the __Host- prefix', async () => {
     await app.fastify.close();
     await boot({ secureCookies: true });
-    const res = await post('/api/auth/email/link', orderCookie('__Host-universe_order'), { email: 'a@example.com' });
+    const res = await post('/api/auth/email/link', await orderCookie(app), { email: 'a@example.com' });
     const raw = setCookies(res).find((c) => c.startsWith('__Host-universe_signin='))!;
     expect(raw).toMatch(/Secure/i);
     expect(raw).toMatch(/Path=\//);

@@ -1,26 +1,32 @@
 // The order of sign-ins and sign-outs in one browser (T38; observation O2).
 //
-// Each browser holds a cookie with a random id. The server keeps a number per
-// id that every sign-in and sign-out there moves on. A sign-in attempt (an
-// email link, a Discord or Google trip) records an id and its number when it
-// starts, and goes through only if the number has not moved since: a sign-in
-// started before a later sign-in or sign-out is refused, however late its
-// completion is sent. A sign-out is always accepted. Both end every session
-// the browser has, so an answer that arrives late carries a cookie that no
-// longer works.
+// Each browser holds a cookie with a random id and a number. The server keeps
+// the number too, in a row per id, and every sign-in and sign-out in that
+// browser moves it on and answers with the new one. So the number a request
+// carries is what the browser knew when the request was sent.
 //
-// A sign-in starts only in a browser that already holds an id, which the
-// sign-in page is given when it opens. So every sign-in and sign-out sent
-// after a start carries that start's id, whether or not the start has been
-// answered, and moves it on.
+// A sign-in attempt (an email link, a Discord or Google trip) goes by the
+// number its start carried, never by one read when the start is handled. It
+// goes through only if the number has not moved since: a sign-in started
+// before a later sign-in or sign-out is refused, however long its start or
+// its completion was held up, on the way or inside the server. A sign-out is
+// always accepted. Both end every session the browser has, so an answer that
+// arrives late carries a cookie that no longer works.
+//
+// The sign-in page gives the browser its id when it opens, and the id's row
+// is written then. A sign-in starts only under an id that has a row, so there
+// is no moment when a start is under way and a sign-out finds nothing to move
+// on. An id without a row stays useless: no row is ever made for it again.
 //
 // A browser can hold more than one id: a page opened twice at once in a
 // browser that has none is given two, and neither request can know of the
 // other. So each id has a cookie name of its own and never replaces another,
-// and a sign-in or sign-out moves on every id the browser holds.
+// and a sign-in or sign-out moves on every id the browser holds. An answer
+// that arrives late can put back an older number under the same id. That only
+// makes the next start refused, with the right number in the refusal.
 //
-// Rows are made only by starting a sign-in (which is rate limited) or
-// finishing one, never by signing out.
+// Rows are made only by giving an id (which is rate limited) or finishing a
+// sign-in, never by signing out.
 
 import type { Kysely } from 'kysely';
 import type { DB } from './db/schema.js';
@@ -30,19 +36,21 @@ import { hashToken, newToken, now } from './identity.js';
  *  and that id's number at the moment, the highest of any id it held. */
 export interface SignInAttempt { browserHash: string; turn: number }
 
-const isBrowserId = (value: unknown): value is string =>
-  typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
-export const newBrowserId = (): string => newToken();
+/** An id the browser holds, its stored form, and the number it carried. */
+export interface HeldId { id: string; browserHash: string; turn: number }
 
 /** The cookie an id is kept in. Each has its own name, so an answer that
- *  arrives late adds its id and never writes over another. */
+ *  arrives late never writes over another id. */
 export const browserIdCookie = (prefix: string, id: string): string => `${prefix}_${hashToken(id).slice(0, 16)}`;
+export const browserIdValue = (id: string, turn: number): string => `${id}.${turn}`;
 
 /** Every id the browser holds. */
-export function browserIdsIn(prefix: string, cookies: Record<string, string | undefined>): string[] {
-  return Object.entries(cookies)
-    .filter(([name, value]) => isBrowserId(value) && name === browserIdCookie(prefix, value))
-    .map(([, value]) => value!);
+export function heldIdsIn(prefix: string, cookies: Record<string, string | undefined>): HeldId[] {
+  return Object.entries(cookies).flatMap(([name, value]) => {
+    const m = /^([A-Za-z0-9_-]{43})\.(\d{1,9})$/.exec(value ?? '');
+    return m && name === browserIdCookie(prefix, m[1]!)
+      ? [{ id: m[1]!, browserHash: hashToken(m[1]!), turn: Number(m[2]) }] : [];
+  });
 }
 
 export const attemptValue = (a: SignInAttempt): string => `${a.browserHash}.${a.turn}`;
@@ -60,21 +68,35 @@ async function rowsOf(db: Kysely<DB>, hashes: string[]) {
   return rows.sort((a, b) => (a.browser_hash < b.browser_hash ? -1 : 1));
 }
 
-/** A sign-in starts in a browser holding these ids (at least one). The attempt goes by the id with the highest number. */
-export async function startAttempt(db: Kysely<DB>, ids: string[]): Promise<SignInAttempt> {
-  const held = await rowsOf(db, ids.map(hashToken));
-  if (held.length) {
-    const first = held.reduce((a, b) => (b.turn > a.turn ? b : a));
-    // Still in use, so not swept.
-    await db.updateTable('sign_in_order').set({ updated_at: now() })
-      .where('browser_hash', 'in', held.map((r) => r.browser_hash)).execute();
-    return { browserHash: first.browser_hash, turn: first.turn };
-  }
-  const browserHash = hashToken(ids[0]!);
-  const row = await db.insertInto('sign_in_order').values({ browser_hash: browserHash, turn: 0, updated_at: now() })
-    .onConflict((oc) => oc.column('browser_hash').doUpdateSet({ updated_at: now() }))
-    .returning('turn').executeTakeFirstOrThrow();
-  return { browserHash, turn: row.turn };
+/** The numbers the ids have now; an id with no row is left out. */
+export async function turnsOf(db: Kysely<DB>, hashes: string[]): Promise<Map<string, number>> {
+  return new Map((await rowsOf(db, hashes)).map((r) => [r.browser_hash, r.turn]));
+}
+
+/** A new id for a browser, with its row: the row is there before the browser
+ *  can send anything under the id. */
+export async function giveId(db: Kysely<DB>): Promise<HeldId> {
+  const id = newToken();
+  const browserHash = hashToken(id);
+  await db.insertInto('sign_in_order').values({ browser_hash: browserHash, turn: 0, updated_at: now() }).execute();
+  return { id, browserHash, turn: 0 };
+}
+
+/** A sign-in starts in a browser that sent these ids. The attempt goes by
+ *  the one with the highest number, as the browser sent it. 'no_id': none of
+ *  them has a row. 'overtaken': one has moved on since the start was sent. */
+export async function startAttempt(db: Kysely<DB>, held: HeldId[]): Promise<SignInAttempt | 'no_id' | 'overtaken'> {
+  const turns = await turnsOf(db, held.map((h) => h.browserHash));
+  const known = held.filter((h) => turns.has(h.browserHash));
+  if (!known.length) return 'no_id';
+  // Only to say so early: the completion's own check refuses it too, also
+  // when the number moves after this read.
+  if (known.some((h) => turns.get(h.browserHash) !== h.turn)) return 'overtaken';
+  // Still in use, so not swept.
+  await db.updateTable('sign_in_order').set({ updated_at: now() })
+    .where('browser_hash', 'in', known.map((h) => h.browserHash)).execute();
+  const { browserHash, turn } = known.reduce((a, b) => (b.turn > a.turn ? b : a));
+  return { browserHash, turn };
 }
 
 /** Whether nothing has happened in the browser since the attempt started:
@@ -87,13 +109,14 @@ export async function isCurrent(db: Kysely<DB>, attempt: SignInAttempt, held: st
     && rows.every((r) => r.turn <= attempt.turn);
 }
 
-/** A sign-in moves every id on, inside its transaction; false when something
- *  else got there since the attempt started, and the caller then rolls back.
+/** A sign-in moves every id on, inside its transaction, and returns the new
+ *  numbers; null when something else got there since the attempt started, and
+ *  the caller then rolls back.
  *  The same test as isCurrent, made on the rows this transaction now holds. */
-export async function takeTurn(trx: Kysely<DB>, attempt: SignInAttempt, held: string[]): Promise<boolean> {
+export async function takeTurn(trx: Kysely<DB>, attempt: SignInAttempt, held: string[]): Promise<Map<string, number> | null> {
   const moved = await bumpTurns(trx, [attempt.browserHash, ...held]);
   return moved.get(attempt.browserHash) === attempt.turn + 1
-    && [...moved.values()].every((turn) => turn <= attempt.turn + 1);
+    && [...moved.values()].every((turn) => turn <= attempt.turn + 1) ? moved : null;
 }
 
 /** Move ids on whatever their numbers were: a sign-out, or a sign-in. Returns

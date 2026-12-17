@@ -57,7 +57,7 @@ describe('admin', () => {
   }
 
   async function signIn(email: string): Promise<string> {
-    const link = await app.fastify.inject({ method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN, cookie: orderCookie() }, payload: { email } });
+    const link = await app.fastify.inject({ method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN, cookie: await orderCookie(app) }, payload: { email } });
     const url = /https?:\/\/\S+/.exec(mailer.sent[mailer.sent.length - 1]!.text)![0];
     const token = decodeURIComponent(url.split('#token=')[1]!);
     const done = await app.fastify.inject({ method: 'POST', url: '/api/auth/email/complete', headers: { origin: ORIGIN, cookie: cookieOf(link, 'universe_signin') }, payload: { token } });
@@ -347,7 +347,7 @@ describe('admin', () => {
       secureCookies: false, logger: false,
     });
     await plain.fastify.ready();
-    const link = await plain.fastify.inject({ method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN, cookie: orderCookie() }, payload: { email: ADMIN } });
+    const link = await plain.fastify.inject({ method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN, cookie: await orderCookie(plain) }, payload: { email: ADMIN } });
     const u = /https?:\/\/\S+/.exec(mailer.sent[mailer.sent.length - 1]!.text)![0];
     const done = await plain.fastify.inject({
       method: 'POST', url: '/api/auth/email/complete',

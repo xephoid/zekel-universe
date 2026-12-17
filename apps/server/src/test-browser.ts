@@ -1,10 +1,13 @@
 // A browser's id cookie, for tests that start a sign-in: the server starts
-// one only in a browser that holds an id (signInOrder.ts).
+// one only in a browser it has given an id (signInOrder.ts).
 
-import { browserIdCookie, newBrowserId } from './signInOrder.js';
+import type { UniverseApp } from './app.js';
 
-/** The cookie of a browser that has opened the sign-in page, as `name=value`. */
-export function orderCookie(prefix = 'universe_order'): string {
-  const id = newBrowserId();
-  return `${browserIdCookie(prefix, id)}=${id}`;
+/** The cookie of a browser that has just opened the sign-in page, as
+ *  `name=value`. */
+export async function orderCookie(app: UniverseApp, headers: Record<string, string> = {}): Promise<string> {
+  const res = await app.fastify.inject({ method: 'GET', url: '/api/auth/providers', headers });
+  const c = res.cookies.find((x) => x.name.includes('universe_order_'));
+  if (!c) throw new Error('the sign-in page gave no id');
+  return `${c.name}=${c.value}`;
 }

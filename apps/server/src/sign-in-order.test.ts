@@ -49,10 +49,14 @@ describe.each(PG ? ['sqlite', 'postgres'] as const : ['sqlite'] as const)('the o
   let exchanges: number;
   /** Runs while Supabase is trading a code, then is forgotten. */
   let duringTrade: (() => Promise<unknown>) | null;
+  /** Holds the next request inside the server, then is forgotten: as soon as
+   *  it is received, or once its first query has been answered. */
+  let pauseAt: { received?: () => Promise<void>; firstQuery?: () => Promise<void> };
 
   beforeEach(async () => {
     exchanges = 0;
     duringTrade = null;
+    pauseAt = {};
     // The code is the Supabase user's name.
     const supabase: SupabaseService = {
       authorizeUrl: () => 'https://testproject.supabase.co/auth/v1/authorize',
@@ -73,6 +77,20 @@ describe.each(PG ? ['sqlite', 'postgres'] as const : ['sqlite'] as const)('the o
       db, engine: new FakeEngine(), mailer, secretKey: 's', appOrigin: ORIGIN, allowedOrigins: [ORIGIN],
       secureCookies: false, logger: false, supabase,
     });
+    app.fastify.addHook('preHandler', async () => {
+      const run = pauseAt.received;
+      delete pauseAt.received;
+      await run?.();
+    });
+    const executor = db.getExecutor();
+    const query = executor.executeQuery.bind(executor);
+    executor.executeQuery = (async (...args: Parameters<typeof query>) => {
+      const result = await query(...args);
+      const run = pauseAt.firstQuery;
+      delete pauseAt.firstQuery;
+      await run?.();
+      return result;
+    }) as typeof executor.executeQuery;
     await app.fastify.ready();
   });
 
@@ -102,11 +120,12 @@ describe.each(PG ? ['sqlite', 'postgres'] as const : ['sqlite'] as const)('the o
   const openSignInPage = async (jar: Jar) =>
     receive(jar, await app.fastify.inject({ method: 'GET', url: '/api/auth/providers', headers: { cookie: header(jar) } }));
 
+  const mailedToken = () =>
+    decodeURIComponent(/https?:\/\/\S+/.exec(mailer.sent[mailer.sent.length - 1]!.text)![0].split('#token=')[1]!);
   async function askLink(jar: Jar, email: string): Promise<string> {
     await openSignInPage(jar);
     expect((await call(jar, '/api/auth/email/link', { email })).statusCode).toBe(200);
-    const url = /https?:\/\/\S+/.exec(mailer.sent[mailer.sent.length - 1]!.text)![0];
-    return decodeURIComponent(url.split('#token=')[1]!);
+    return mailedToken();
   }
   const startDiscord = async (jar: Jar) => {
     await openSignInPage(jar);
@@ -133,10 +152,10 @@ describe.each(PG ? ['sqlite', 'postgres'] as const : ['sqlite'] as const)('the o
     expect((await call(jar, '/api/auth/email/complete', { token })).statusCode).toBe(200);
   }
 
-  type Way = { name: string; start: { url: string; payload: object }; begin: (jar: Jar, who: string) => Promise<{ url: string; payload: object }> };
+  type Way = { name: string; start: { url: string; payload: object }; /** Completes what `start` started last. */ finish: () => { url: string; payload: object }; begin: (jar: Jar, who: string) => Promise<{ url: string; payload: object }> };
   const ways: Way[] = [
-    { name: 'email link', start: { url: '/api/auth/email/link', payload: { email: 'a@example.com' } }, begin: async (jar, w) => ({ url: '/api/auth/email/complete', payload: { token: await askLink(jar, `${w}@example.com`) } }) },
-    { name: 'Discord', start: { url: '/api/auth/supabase/start', payload: { provider: 'discord' } }, begin: async (jar, w) => { await startDiscord(jar); return { url: '/api/auth/supabase/complete', payload: { code: w } }; } },
+    { name: 'email link', start: { url: '/api/auth/email/link', payload: { email: 'a@example.com' } }, finish: () => ({ url: '/api/auth/email/complete', payload: { token: mailedToken() } }), begin: async (jar, w) => ({ url: '/api/auth/email/complete', payload: { token: await askLink(jar, `${w}@example.com`) } }) },
+    { name: 'Discord', start: { url: '/api/auth/supabase/start', payload: { provider: 'discord' } }, finish: () => ({ url: '/api/auth/supabase/complete', payload: { code: 'a' } }), begin: async (jar, w) => { await startDiscord(jar); return { url: '/api/auth/supabase/complete', payload: { code: w } }; } },
   ];
 
   for (const way of ways) {
@@ -280,16 +299,75 @@ describe.each(PG ? ['sqlite', 'postgres'] as const : ['sqlite'] as const)('the o
         });
       }
 
+      // The start's point of ordering is when the browser sent it. Wherever
+      // the server is with it when a later change lands, it must lose.
+      for (const browser of ['first-time', 'returning'] as const) {
+        for (const [change, apply] of [
+          ['sign-in', async (jar: Jar) => { await signIn(jar, 'later'); }],
+          ['sign-out', async (jar: Jar) => { expect((await call(jar, '/api/auth/signout')).statusCode).toBe(200); }],
+        ] as const) {
+          for (const [point, where] of [
+            ['received', 'before the server looked at it'],
+            ['firstQuery', "after the server's first query for it"],
+          ] as const) {
+            it(`whose start was held ${where} cannot finish after a ${browser} browser's later ${change}`, async () => {
+              const jar: Jar = browser === 'returning' ? await signedIn('first') : new Map();
+              await openSignInPage(jar);
+
+              let reached!: () => void;
+              const held = new Promise<void>((r) => { reached = r; });
+              let resume!: () => void;
+              const released = new Promise<void>((r) => { resume = r; });
+              pauseAt[point] = async () => { reached(); await released; };
+              const starting = send(jar, way.start.url, way.start.payload);
+              await held;
+              await apply(jar);
+              resume();
+              const start = receive(jar, await starting);
+
+              if (start.statusCode === 200) {
+                const done = way.finish();
+                const res = await call(jar, done.url, done.payload);
+                expect(res.statusCode).toBe(409);
+                expect(res.json().error).toBe('sign_in_overtaken');
+                expect(res.cookies.map((c) => c.name)).not.toContain('universe_auth');
+              } else {
+                expect(start.statusCode).toBe(409);
+                expect(start.json().error).toBe('sign_in_overtaken');
+              }
+              expect(await who(jar)).toBe(change === 'sign-in' ? 'later' : null);
+              expect(await sessions()).toBe(change === 'sign-in' ? 1 : 0);
+
+              // Pressing again is a new choice, and works.
+              if (start.statusCode !== 200) {
+                expect((await call(jar, way.start.url, way.start.payload)).statusCode).toBe(200);
+                const again = way.finish();
+                expect((await call(jar, again.url, again.payload)).statusCode).toBe(200);
+                expect(await sessions()).toBe(1);
+              }
+            });
+          }
+        }
+      }
+
+      it('can start on a page that was open when another tab signed out', async () => {
+        const jar = await signedIn('first');
+        await openSignInPage(jar);
+        await call(jar, '/api/auth/signout');
+        expect((await call(jar, way.start.url, way.start.payload)).statusCode).toBe(200);
+        const done = way.finish();
+        expect((await call(jar, done.url, done.payload)).statusCode).toBe(200);
+      });
+
       it('cannot start in a browser with no id, which a sign-out could not reach', async () => {
         const jar: Jar = new Map();
         const res = await send(jar, way.start.url, way.start.payload);
         expect(res.statusCode).toBe(409);
         expect(res.json().error).toBe('sign_in_not_ready');
-        // Nothing was started: no mail, no link, no secret, no row.
+        // Nothing was started: no mail, no link, no secret.
         expect(res.cookies.map((c) => c.name).filter((n) => !n.startsWith('universe_order_'))).toEqual([]);
         expect(mailer.sent).toHaveLength(0);
         expect(await db.selectFrom('sign_in_links').select('id').execute()).toHaveLength(0);
-        expect(await db.selectFrom('sign_in_order').selectAll().execute()).toHaveLength(0);
 
         // The refusal gave the browser its id, so pressing again works.
         receive(jar, res);
@@ -399,18 +477,57 @@ describe.each(PG ? ['sqlite', 'postgres'] as const : ['sqlite'] as const)('the o
     expect(await who(jar)).toBe('first');
   });
 
-  it('opening the sign-in page gives a browser one id, kept from page scripts, and writes nothing', async () => {
+  const rows = async () => (await db.selectFrom('sign_in_order').selectAll().execute()).length;
+
+  it('opening the sign-in page gives a browser one id, kept from page scripts, with its row', async () => {
     const jar: Jar = new Map();
     const first = await openSignInPage(jar);
     expect(first.cookies).toHaveLength(1);
     expect(first.cookies[0]).toMatchObject({ httpOnly: true, sameSite: 'Lax', path: '/' });
+    expect(await rows()).toBe(1);
     expect((await openSignInPage(jar)).cookies).toHaveLength(0); // it has one
-    expect(await db.selectFrom('sign_in_order').selectAll().execute()).toHaveLength(0);
+    expect(await rows()).toBe(1);
+  });
+
+  it('an old number put back by a late answer is corrected when the sign-in page opens', async () => {
+    const jar: Jar = new Map();
+    await openSignInPage(jar);
+    const old = new Map(jar);
+    await signIn(jar, 'first');
+    await call(jar, '/api/auth/signout');
+    for (const [k, v] of old) jar.set(k, v);
+    await openSignInPage(jar);
+    expect((await call(jar, '/api/auth/email/link', { email: 'a@example.com' })).statusCode).toBe(200);
+  });
+
+  it('an id whose row was dropped is replaced, never brought back', async () => {
+    const jar: Jar = new Map();
+    await openSignInPage(jar);
+    const old = new Map(jar);
+    await db.deleteFrom('sign_in_order').execute();
+    await openSignInPage(jar);
+    expect(jar.size).toBe(1);
+    expect([...jar.keys()]).not.toEqual([...old.keys()]);
+    const res = await send(old, '/api/auth/email/link', { email: 'a@example.com' });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error).toBe('sign_in_not_ready');
+  });
+
+  it('one client is given only so many ids; past that the page still opens and no sign-in starts', async () => {
+    for (let i = 0; i < 60; i++) expect((await openSignInPage(new Map())).cookies).toHaveLength(1);
+    const jar: Jar = new Map();
+    const page = await openSignInPage(jar);
+    expect(page.statusCode).toBe(200);
+    expect(page.cookies).toHaveLength(0);
+    expect((await call(jar, '/api/auth/email/link', { email: 'a@example.com' })).statusCode).toBe(429);
+    expect(mailer.sent).toHaveLength(0);
+    expect(await rows()).toBe(60);
   });
 
   it('a sign-out with a made-up browser id writes nothing', async () => {
-    const jar: Jar = new Map([[browserIdCookie('universe_order', 'a'.repeat(43)), 'a'.repeat(43)]]);
+    const id = 'a'.repeat(43);
+    const jar: Jar = new Map([[browserIdCookie('universe_order', id), `${id}.0`]]);
     expect((await call(jar, '/api/auth/signout')).statusCode).toBe(200);
-    expect(await db.selectFrom('sign_in_order').selectAll().execute()).toHaveLength(0);
+    expect(await rows()).toBe(0);
   });
 });
