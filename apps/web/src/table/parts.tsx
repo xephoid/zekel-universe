@@ -3,7 +3,7 @@
 // end-of-game panel. The sheet, the move form and the pace control, which a
 // game's own screen may draw too, are @zekel/glue-kit.
 
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { GameOverResult, LegalMove, LogLine, MoveMenu, MoveMenuEntry, RulesBriefing, SeatSummary, TableEventWire } from '@universe/shared';
 import { Sheet, type PlanPrompt, type PlanStep, type PromptAction, type TablePlan, type Zone } from '@zekel/glue-kit';
@@ -118,22 +118,41 @@ export function lessonsOf(b: RulesBriefing | null): Lesson[] {
  */
 export function LessonNote({ lessons, onDismiss }: { lessons: Lesson[]; onDismiss: (id: string) => void }) {
   const [open, setOpen] = useState(false);
+  // Whether the closed words are cut short: a phone holds them to two lines,
+  // and one long sentence can run past that with nothing after it.
+  const [clipped, setClipped] = useState(false);
+  const words = useRef<HTMLParagraphElement | null>(null);
   const lesson = lessons[0];
   useEffect(() => { setOpen(false); }, [lesson?.id]);
-  if (!lesson) return null;
   // The first sentence is the lesson; the rest is the detail behind "More".
-  const cut = lesson.text.search(/\.\s/);
-  const gist = cut > 0 ? lesson.text.slice(0, cut + 1) : lesson.text;
-  const rest = cut > 0 ? lesson.text.slice(cut + 2) : '';
+  const text = lesson?.text ?? '';
+  const cut = text.search(/\.\s/);
+  const gist = cut > 0 ? text.slice(0, cut + 1) : text;
+  const rest = cut > 0 ? text.slice(cut + 2).trim() : '';
+  useLayoutEffect(() => {
+    const el = words.current;
+    // Open words are never cut; keep the answer from when they were closed,
+    // or "Less" would go away.
+    if (!el || open) return;
+    let live = true;
+    const measure = () => { if (live) setClipped(el.scrollHeight - el.clientHeight > 1); };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    // A web font that arrives late can add a line without changing the box.
+    void document.fonts?.ready.then(measure);
+    return () => { live = false; ro?.disconnect(); };
+  }, [gist, open]);
+  if (!lesson) return null;
   return (
     <div className="lesson-note" role="note" aria-label={`Rule: ${lesson.title}`}>
       <div className="lesson-head">
         <span className="lesson-title">{lesson.title}</span>
         {lessons.length > 1 && <span className="lesson-count">1 of {lessons.length}</span>}
       </div>
-      <p className={`lesson-gist${open ? ' open' : ''}`}>{open ? lesson.text : gist}</p>
+      <p ref={words} className={`lesson-gist${open ? ' open' : ''}`}>{open ? lesson.text : gist}</p>
       <div className="lesson-actions">
-        {rest !== '' && (
+        {(rest !== '' || clipped) && (
           <button className="btn secondary small" aria-expanded={open} onClick={() => setOpen(!open)}>
             {open ? 'Less' : 'More'}
           </button>

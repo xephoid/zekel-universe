@@ -47,16 +47,30 @@ export function splitRulesSections(rules: string): RulesSections {
       sections.push({ heading: line.slice(3).trim(), body: current });
     } else current.push(line);
   }
-  const used = new Map<string, number>();
+  // Every slug is an HTML id on the page, so each one is checked against all
+  // the earlier ones: "Setup", "Setup", "Setup 2" must not give "setup-2" twice.
+  const used = new Set<string>();
   return {
     intro: paragraphsOf(intro.join('\n')),
     sections: sections.map((sec, i) => {
       const base = rulesSlug(sec.heading) || `section-${i + 1}`;
-      const n = (used.get(base) ?? 0) + 1;
-      used.set(base, n);
-      return { heading: sec.heading, slug: n > 1 ? `${base}-${n}` : base, paragraphs: paragraphsOf(sec.body.join('\n')) };
+      let slug = base;
+      for (let n = 2; used.has(slug); n++) slug = `${base}-${n}`;
+      used.add(slug);
+      return { heading: sec.heading, slug, paragraphs: paragraphsOf(sec.body.join('\n')) };
     }),
   };
+}
+
+// A block laid out with spaces (a tile drawn in text, a table in columns): some
+// line holds words three or more spaces apart. It only reads right with its
+// spaces kept and every letter the same width.
+export function isLaidOut(paragraph: string): boolean {
+  return /\S {3,}\S/.test(paragraph);
+}
+
+function RulesParagraph({ text }: { text: string }) {
+  return isLaidOut(text) ? <pre className="rules-layout">{text}</pre> : <p>{text}</p>;
 }
 
 function RulesBody({ rules }: { rules: string }) {
@@ -72,13 +86,13 @@ function RulesBody({ rules }: { rules: string }) {
       <div className="rules-text">
         {intro.length > 0 && (
           <div className="rules-section rules-intro">
-            {intro.map((p, i) => <p key={i}>{p}</p>)}
+            {intro.map((p, i) => <RulesParagraph key={i} text={p} />)}
           </div>
         )}
         {sections.map((s) => (
           <section key={s.slug} className="rules-section">
             <h2 id={s.slug}>{s.heading}</h2>
-            {s.paragraphs.map((p, i) => <p key={i}>{p}</p>)}
+            {s.paragraphs.map((p, i) => <RulesParagraph key={i} text={p} />)}
           </section>
         ))}
       </div>
