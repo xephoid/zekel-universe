@@ -7,6 +7,7 @@ coverage/
 apps/server/dev.db*
 *.tsbuildinfo
 e2e/results/
+e2e/results-phone-audit*
 e2e/report/
 e2e.db*
 apps/server/*.db*

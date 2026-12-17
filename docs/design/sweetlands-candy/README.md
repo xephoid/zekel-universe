@@ -27,9 +27,17 @@ a fixture.
 4. Open `Phone-Table.dc.html`. It is the same table at 390 × 844 and it is
    clickable the same way; the other `Phone-*` boards open on one moment each.
 
-Each `.dc.html` file is a standalone page and renders in a browser. The
-images come from `docs/design/assets/` (the faction portraits and the treat
-icons already used by the app).
+Each `.dc.html` file opens straight from a checkout in a browser; no server or
+design tool is needed. `support.js` in this folder draws them. It is a small
+runtime written for this project, not the design canvas's own, and it handles
+only what these boards use. If an export from the design canvas brings its own
+`support.js`, do not commit that one over this one.
+
+`pnpm test:e2e sweetlands-boards` opens every board and checks the phone boards
+at 390 × 844; it needs no running server. The fonts come from Google Fonts, so
+without a network the boards fall back to plain ones. The images come from
+`docs/design/assets/` (the faction portraits and the treat icons already used
+by the app).
 
 ## What is here
 
@@ -42,6 +50,7 @@ icons already used by the app).
 | `Phone-Zoom.dc.html` | The phone with a piece picked: the board zoomed to double size on the land it lands in; "Move and battle" and "Just move". | Chosen, built |
 | `Phone-Battle.dc.html` | The phone in a battle: both sides' sugar cubes and the Roll button in the space under the board; the board stays in view. | Chosen, built |
 | `Phone-Menu.dc.html` | The phone with the menu open: the Players and How to play tabs and the table's buttons, in a sheet that stops under the board. | Chosen, built |
+| `support.js` | Draws the boards in a plain browser (see above). | — |
 | `canvas.json` | The canvas layout. | — |
 
 ## Decisions the owner made in this pass (2026-10-08 to 2026-10-13)
