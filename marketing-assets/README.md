@@ -1,7 +1,8 @@
 # Marketing pictures
 
 Pictures of the games for posts, listings and the press. The site does not
-serve this folder.
+serve this folder; it serves a JPEG copy of each share card from
+`apps/web/public/art/share/`, which link previews of the game's page show.
 
 | File | What it is |
 | --- | --- |

@@ -3,7 +3,9 @@
 //   node scripts/marketing/cards.mjs
 //
 // Writes marketing-assets/<game>/og-card.png (1200 x 630: the game's cover and
-// its title) and marketing-assets/hero.png (1270 x 760, the covers and the
+// its title), the same card as a lighter JPEG in apps/web/public/art/share/,
+// which the page tags point link previews at (apps/server/src/seo.ts), and
+// marketing-assets/hero.png (1270 x 760, the covers and the
 // wordmark). It uses only files in this repository: the covers and fonts the
 // site serves. Needs Playwright's Chromium.
 
@@ -13,6 +15,7 @@ import { chromium } from '@playwright/test';
 
 const PUBLIC = resolve('apps/web/public');
 const OUT = resolve('marketing-assets');
+const SHARE = join(PUBLIC, 'art/share');
 const dataUrl = (file, type) => `data:${type};base64,${readFileSync(join(PUBLIC, file)).toString('base64')}`;
 const font = (file) => dataUrl(`fonts/${file}`, 'font/woff2');
 
@@ -77,6 +80,7 @@ try {
     mkdirSync(join(OUT, g.id), { recursive: true });
     await draw(`<div class="card"><img src="${cover(g)}" alt=""><div class="text"><h1>${g.name}</h1><p>${g.line}</p><div class="foot">${mark}<p>Play free in your browser</p></div></div></div>`,
       1200, 630, join(OUT, g.id, 'og-card.png'));
+    await page.screenshot({ path: join(SHARE, `${g.id}.jpg`), type: 'jpeg', quality: 82 });
   }
   await draw(`<div class="hero">${mark}<p>Original board games in your browser, against AI or friends</p><div class="covers">${GAMES.map((g) => `<div><img src="${cover(g)}" alt="">${g.name}</div>`).join('')}</div></div>`,
     1270, 760, join(OUT, 'hero.png'));
