@@ -11,10 +11,12 @@ import { useSearchParams } from 'react-router-dom';
 import type { GameReferenceResponse, LegalMove, UnavailableMove } from '@universe/shared';
 import { FlipRoot, paletteVars } from '@zekel/primitives';
 import type { GlueInput } from '@zekel/glue-kit';
-import { adventurerOlympicsGlue as glue } from '../glue';
+import { GLUES, loadGame } from '../glue';
 
 // The game's own screen, through its glue module: the dev page reaches the
 // game the same way the table does.
+await loadGame('adventurer-olympics');
+const glue = GLUES['adventurer-olympics']!;
 const AoScreen = glue.Screen!;
 
 interface Fixture {

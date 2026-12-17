@@ -12,55 +12,63 @@ import { GamePage } from './pages/Game';
 import { RulesPage } from './pages/Rules';
 import { MyTablesPage } from './pages/MyTables';
 import { DesignerPage, DesignersPage } from './pages/Designer';
-import { WatchPage } from './pages/Watch';
 import { SetupPage } from './pages/Setup';
 import { LobbyPage } from './pages/Lobby';
-import { TablePage } from './pages/Table';
 import { ProfilePage } from './pages/Profile';
 import { SignInPage, SignInCompletePage, SignInCallbackPage } from './pages/SignIn';
-import { GalleryPage } from './pages/Gallery';
 import { NotFoundPage } from './pages/NotFound';
+import { LoadFailedPage, PageLoading } from './pages/LoadFailed';
 import { PrivacyPolicyPage, TermsOfServicePage, WithFooter } from './pages/Legal';
 import { startAnalytics, trackPageview } from './analytics';
 
+// The pages that draw a table (the table, the watch page, the gallery) load
+// on their own, and so does each game's code (glue/index.ts): the home page
+// downloads none of it. tests/first-load.test.ts keeps it that way.
 const router = createBrowserRouter([
-  // Every page but the game table carries the site footer.
   {
-    element: <WithFooter />,
+    // One place for a page that cannot be fetched or breaks while drawing.
+    errorElement: <LoadFailedPage />,
+    HydrateFallback: PageLoading,
     children: [
-      { path: '/', element: <HomePage /> },
-      { path: '/games/:id', element: <GamePage /> },
-      { path: '/games/:id/setup', element: <SetupPage /> },
-      { path: '/games/:id/rules', element: <RulesPage /> },
-      { path: '/tables', element: <MyTablesPage /> },
-      { path: '/designers', element: <DesignersPage /> },
-      { path: '/designers/:slug', element: <DesignerPage /> },
-      { path: '/table/:id/watch', element: <WatchPage /> },
-      { path: '/table/:id/lobby', element: <LobbyPage /> },
-      { path: '/profile', element: <ProfilePage /> },
-      { path: '/signin', element: <SignInPage /> },
-      { path: '/signin/complete', element: <SignInCompletePage /> },
-      { path: '/auth/callback', element: <SignInCallbackPage /> },
-      { path: '/gallery', element: <GalleryPage /> },
-      { path: '/privacy_policy', element: <PrivacyPolicyPage /> },
-      { path: '/terms_of_service', element: <TermsOfServicePage /> },
-      // The admin page loads on its own: players never download it.
-      { path: '/admin', lazy: () => import('./pages/Admin').then((m) => ({ Component: m.AdminPage })) },
-      { path: '*', element: <NotFoundPage /> },
+      // Every page but the game table carries the site footer.
+      {
+        element: <WithFooter />,
+        children: [
+          { path: '/', element: <HomePage /> },
+          { path: '/games/:id', element: <GamePage /> },
+          { path: '/games/:id/setup', element: <SetupPage /> },
+          { path: '/games/:id/rules', element: <RulesPage /> },
+          { path: '/tables', element: <MyTablesPage /> },
+          { path: '/designers', element: <DesignersPage /> },
+          { path: '/designers/:slug', element: <DesignerPage /> },
+          { path: '/table/:id/watch', lazy: () => import('./pages/Watch').then((m) => ({ Component: m.WatchPage })) },
+          { path: '/table/:id/lobby', element: <LobbyPage /> },
+          { path: '/profile', element: <ProfilePage /> },
+          { path: '/signin', element: <SignInPage /> },
+          { path: '/signin/complete', element: <SignInCompletePage /> },
+          { path: '/auth/callback', element: <SignInCallbackPage /> },
+          { path: '/gallery', lazy: () => import('./pages/Gallery').then((m) => ({ Component: m.GalleryPage })) },
+          { path: '/privacy_policy', element: <PrivacyPolicyPage /> },
+          { path: '/terms_of_service', element: <TermsOfServicePage /> },
+          // The admin page loads on its own: players never download it.
+          { path: '/admin', lazy: () => import('./pages/Admin').then((m) => ({ Component: m.AdminPage })) },
+          { path: '*', element: <NotFoundPage /> },
+        ],
+      },
+      // The table fills the screen: no footer.
+      { path: '/table/:id', lazy: () => import('./pages/Table').then((m) => ({ Component: m.TablePage })) },
+      // Development only: captured NGnG views, drawn without a game. Loaded
+      // lazily inside the dev-only branch, so a production build drops the page
+      // and every captured view with it.
+      ...(import.meta.env.DEV
+        ? [
+            { path: '/dev/ngg', lazy: () => import('./pages/DevNgg').then((m) => ({ Component: m.DevNggPage })) },
+            { path: '/dev/ao', lazy: () => import('./pages/DevAo').then((m) => ({ Component: m.DevAoPage })) },
+            { path: '/dev/ww', lazy: () => import('./pages/DevWw').then((m) => ({ Component: m.DevWwPage })) },
+          ]
+        : []),
     ],
   },
-  // The table fills the screen: no footer.
-  { path: '/table/:id', element: <TablePage /> },
-  // Development only: captured NGnG views, drawn without a game. Loaded
-  // lazily inside the dev-only branch, so a production build drops the page
-  // and every captured view with it.
-  ...(import.meta.env.DEV
-    ? [
-        { path: '/dev/ngg', lazy: () => import('./pages/DevNgg').then((m) => ({ Component: m.DevNggPage })) },
-        { path: '/dev/ao', lazy: () => import('./pages/DevAo').then((m) => ({ Component: m.DevAoPage })) },
-        { path: '/dev/ww', lazy: () => import('./pages/DevWw').then((m) => ({ Component: m.DevWwPage })) },
-      ]
-    : []),
 ]);
 
 // Analytics: off unless the server says otherwise. One pageview for the

@@ -13,6 +13,9 @@ import type { GlueInput, LegalMove } from '@zekel/glue-kit';
 import type { MapData } from '@zekel/primitives';
 import { GLUES, glueFor } from '../glue';
 import { CN_REFERENCE, CN_VIEW } from './fixtures/installed/cybernoir-2127';
+import { loadEveryGame } from './games';
+
+await loadEveryGame();
 
 afterEach(cleanup);
 

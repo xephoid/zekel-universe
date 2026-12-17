@@ -212,9 +212,9 @@ describe('the games\' drawing code stays behind its wall', () => {
 
   it('the list names all seven games, each by its package\'s screen entry', () => {
     const { specs } = importsOf(path.join(GLUE, 'index.ts'));
-    expect(specs.filter(isGameScreen).sort()).toEqual([
+    expect([...new Set(specs.filter(isGameScreen))].sort()).toEqual([
       '@zekel/adventurer-olympics/glue', '@zekel/cybernoir-2127/glue', '@zekel/fractured-fist/glue', '@zekel/neither-guts-nor-gears/glue',
-      '@zekel/sweetlands-imperium/glue', '@zekel/warble-way-galaxy/glue', '@zekel/warble-way-galaxy/glue', '@zekel/word-debauchee/glue',
+      '@zekel/sweetlands-imperium/glue', '@zekel/warble-way-galaxy/glue', '@zekel/word-debauchee/glue',
     ]);
   });
 

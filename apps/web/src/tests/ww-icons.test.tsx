@@ -10,11 +10,11 @@ import { cleanup, render } from '@testing-library/react';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { warbleWayGallery } from '../glue';
+import { loadWarbleWayGallery } from '../glue';
 
 // The screen lives in @zekel/warble-way-galaxy; the pictures it names are
 // served from here.
-const { ICON_FILES, Icon, MEANINGS, MeaningIcon } = warbleWayGallery;
+const { ICON_FILES, Icon, MEANINGS, MeaningIcon } = await loadWarbleWayGallery();
 
 afterEach(cleanup);
 

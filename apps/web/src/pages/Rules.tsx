@@ -7,7 +7,7 @@ import { Component, useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { GameCatalogEntry, GameReferenceResponse } from '@universe/shared';
 import { api, ApiRequestError } from '../api';
-import { rulebookFor } from '../glue';
+import { rulebookFor, useGlue } from '../glue';
 import { Nav } from './Nav';
 
 export interface RulesSection {
@@ -118,6 +118,10 @@ export function RulesPage() {
     api.reference(id).then(setReference).catch((e) => setErr(e instanceof ApiRequestError ? e.message : (e as Error).message));
   }, [id]);
 
+  // The rulebook page comes with the game's code. If that cannot be fetched,
+  // the plain text stands in, as it does for a game with no such page.
+  const { ready, failed } = useGlue(id);
+  const settled = ready || failed;
   const rulebook = rulebookFor(id);
   const Book = rulebook && rulebook.ready(reference) ? rulebook.Page : null;
 
@@ -141,7 +145,7 @@ export function RulesPage() {
               </details>
             </RulebookGuard>
           </>
-        ) : reference ? (
+        ) : reference && settled ? (
           <RulesBody rules={reference.rules} />
         ) : !err ? <p className="muted">Loading…</p> : null}
         <p className="muted" style={{ fontSize: 13, marginTop: 20 }}>

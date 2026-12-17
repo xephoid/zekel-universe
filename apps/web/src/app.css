@@ -21,6 +21,11 @@ button { font-family: inherit; }
 p { margin: 0; }
 
 .muted { color: var(--fg-muted); }
+/* A game's stylesheet arrives after this one, the first time its code is
+   fetched, and stays until a reload. Neither Guts nor Gears (0.1.6) has a bare
+   .muted rule in a color only its table defines, which would turn the muted
+   text of every page dark; the site's own pages keep theirs. */
+.site .muted:where(:not(.table-shell *)) { color: var(--fg-muted); }
 .error { color: var(--danger); }
 .mono { font-family: var(--font-mono); }
 .small { font-size: 12px; }
