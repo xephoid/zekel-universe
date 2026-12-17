@@ -1,0 +1,218 @@
+{
+  "game": "warble-way-galaxy",
+  "server": "https://zekel.games",
+  "script": "https://zekel.games/assets/index-CtT0NV0i.js",
+  "when": "2026-12-16T00:53:16.840Z",
+  "presses": 60,
+  "logLines": 8,
+  "ended": false,
+  "errors": [],
+  "screens": [
+    {
+      "name": "setup",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 12
+    },
+    {
+      "name": "table",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "0.5× (51 x 30)",
+        "1× (40 x 30)",
+        "2× (40 x 30)",
+        "Replay last (92 x 32)",
+        "Read it all (85 x 32)",
+        "Equip (107 x 40)",
+        "Release (107 x 40)",
+        "Workshop · shut (107 x 40)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "The table is set. Zara the grull takes command of the Wander"
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "habitat",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "0.5× (51 x 30)",
+        "1× (40 x 30)",
+        "2× (40 x 30)",
+        "Replay last (92 x 32)",
+        "Read it all (85 x 32)",
+        "Equip (107 x 40)",
+        "Release (107 x 40)",
+        "Workshop · shut (107 x 40)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "The table is set. Zara the grull takes command of the Wander"
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "mission",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "0.5× (51 x 30)",
+        "1× (40 x 30)",
+        "2× (40 x 30)",
+        "Replay last (92 x 32)",
+        "Read it all (85 x 32)",
+        "Close (40 x 40)",
+        "Equip (107 x 40)",
+        "Release (107 x 40)",
+        "Workshop · shut (107 x 40)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "The table is set. Zara the grull takes command of the Wander"
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "draw",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "0.5× (51 x 30)",
+        "1× (40 x 30)",
+        "2× (40 x 30)",
+        "Replay last (92 x 32)",
+        "Read it all (85 x 32)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Mission accepted (distance 4, SWA 10, 300c, 1 XP). Deal 4 ca"
+      ],
+      "smallestText": 11
+    },
+    {
+      "name": "move-list",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "0.5× (51 x 30)",
+        "1× (40 x 30)",
+        "2× (40 x 30)",
+        "Replay last (92 x 32)",
+        "Read it all (85 x 32)",
+        "Accept (90 x 40)",
+        "Decline (93 x 40)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "You pressed Draw — the server dealt KC from the top of the d"
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "dialog",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "Yes (50 x 20)",
+        "No, stays aboard (135 x 20)",
+        "r9c1 (56 x 20)",
+        "r9c9 (56 x 20)",
+        "Threat 1 (81 x 20)",
+        "Threat 2 (81 x 20)",
+        "Threat 3 (81 x 20)",
+        "r1c2 (55 x 20)",
+        "r1c9 (55 x 20)",
+        "r2c1 (55 x 20)",
+        "r3c3 (55 x 20)",
+        "r4c7 (55 x 20)",
+        "r5c1 (55 x 20)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10
+    },
+    {
+      "name": "menu",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10
+    },
+    {
+      "name": "tab-sheet",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "What do these mean? (142 x 31)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 9
+    },
+    {
+      "name": "tab-ship",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10
+    },
+    {
+      "name": "tab-journey",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 11
+    },
+    {
+      "name": "tab-now",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "0.5× (51 x 30)",
+        "1× (40 x 30)",
+        "2× (40 x 30)",
+        "Replay last (92 x 32)",
+        "Threat 1 (110 x 31)",
+        "Threat 2 (110 x 31)",
+        "Threat 3 (110 x 31)",
+        "Row 1, column 2, attacker spot (30 x 30)",
+        "Row 1, column 9, attacker spot (30 x 30)",
+        "Row 2, column 1, attacker spot (30 x 30)",
+        "Row 3, column 3, attacker spot (30 x 30)",
+        "Row 4, column 7, attacker spot (30 x 30)",
+        "Row 5, column 1, attacker spot (30 x 30)",
+        "Row 9, column 1, start (30 x 30)",
+        "Row 9, column 9, start (30 x 30)",
+        "A2not placed (332 x 42)",
+        "A3not placed (332 x 42)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10
+    }
+  ]
+}

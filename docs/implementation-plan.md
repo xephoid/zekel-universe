@@ -1705,7 +1705,9 @@ their own pages.
   admin page's Unfeature button (or an emptied field) clears it at once,
   without Save, and writes only the place
   (`DELETE /api/admin/games/:id/featured`), so other edits in the form stay
-  unsaved. With none set home draws no Featured row. A new database gives
+  unsaved. Save and the clear never run at the same time: the page waits for
+  the first to answer, and reads the games again, before it allows the
+  other. With none set home draws no Featured row. A new database gives
   the first two games that have a designer places 1 and 2 when the catalog
   first fills, and schema 9 did the same once for a database with no place
   set; each runs in one transaction with the work around it, so a crash
@@ -1759,6 +1761,12 @@ every game with a phone layout. All three are rules under
   opens the rest. The lesson still shows its first sentence, as on desktop.
 - **The engine's move list is thumb-sized:** every row and its summary at
   least 44 px tall (they were 24 px).
+
+**The phone audit, run again (2026-12-15).** All seven games have a phone
+layout on the live site and can be played there. The report, what is left to
+fix per game, and the screenshots are in
+`docs/audits/2026-12-15-phone/README.md`. To run it on any server, use
+`e2e/phone-audit.config.ts`; it is not part of `pnpm test:e2e`.
 
 ## 23. Site analytics (decided 2026-10-16 and 2026-11-11, built 2026-11-11)
 

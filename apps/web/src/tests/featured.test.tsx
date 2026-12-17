@@ -72,16 +72,18 @@ describe('home', () => {
 
 describe('the admin page', () => {
   type Call = { method: string; url: string; body?: { featuredRank: number | null; name: string } };
-  function renderAdmin(calls: Call[], opts: { failClear?: boolean } = {}) {
+  function renderAdmin(calls: Call[], opts: { failClear?: boolean; hold?: (what: 'PUT' | 'DELETE' | 'read') => Promise<void> } = {}) {
+    const hold = opts.hold ?? (() => Promise.resolve());
     let games = [game('ff', 'Fractured Fist', 1), game('cn', 'Cybernoir 2127', 2)];
-    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = init?.method ?? 'GET';
       if (url === '/api/me') return json({ user: { id: 'u', displayName: 'Boss', avatarUrl: null, bio: null, createdAt: '' }, guest: null, isAdmin: true });
-      if (url === '/api/admin/content') return json({ games, designers: [{ slug: 'zekel-games', name: 'Zekel Games', bio: '', avatarImage: null }], updates: [] });
+      if (url === '/api/admin/content') { await hold('read'); return json({ games, designers: [{ slug: 'zekel-games', name: 'Zekel Games', bio: '', avatarImage: null }], updates: [] }); }
       const featured = /^\/api\/admin\/games\/([^/]+)\/featured$/.exec(url);
       if (featured && method === 'DELETE') {
         calls.push({ method, url });
+        await hold('DELETE');
         if (opts.failClear) return json({ error: 'server_error', message: 'Something went wrong on the server.' }, 500);
         games = games.map((g) => (g.engineGameId === featured[1] ? { ...g, featuredRank: null } : g));
         return json({ ok: true });
@@ -89,6 +91,7 @@ describe('the admin page', () => {
       if (url.startsWith('/api/admin/games/') && method === 'PUT') {
         const body = JSON.parse(String(init!.body));
         calls.push({ method, url, body });
+        await hold('PUT');
         const id = decodeURIComponent(url.split('/').pop()!);
         games = games.map((g) => (g.engineGameId === id ? { ...g, name: body.name, featuredRank: body.featuredRank } : g));
         return json({ ok: true });
@@ -150,5 +153,104 @@ describe('the admin page', () => {
     expect(calls[0]!.method).toBe('PUT');
     expect(calls[0]!.body!.featuredRank).toBe(4);
     await waitFor(() => expect(listRow('Fractured Fist').textContent).toContain('Featured 4'));
+  });
+
+  // Save and Unfeature both write the place, so one must wait for the other:
+  // for its answer, and for the page to read the games again (T47).
+  function gates() {
+    const waiting: Array<{ what: string; open: () => void }> = [];
+    let holding = false;
+    return {
+      start: () => { holding = true; },
+      hold: (what: string) => (holding ? new Promise<void>((open) => { waiting.push({ what, open }); }) : Promise.resolve()),
+      /** Wait until the next held request is `what`, then let it answer. */
+      release: async (what: string) => {
+        await waitFor(() => expect(waiting[0]?.what).toBe(what));
+        waiting.shift()!.open();
+      },
+      waitingFor: (what: string) => waitFor(() => expect(waiting[0]?.what).toBe(what)),
+    };
+  }
+  const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+
+  it('a running Save blocks Unfeature until the games are read again; the clear then reaches the server', async () => {
+    const calls: Call[] = [];
+    const g = gates();
+    renderAdmin(calls, { hold: g.hold });
+    await screen.findByLabelText(/Featured place/);
+    // Start from a game with no place, so a clear with old data would send nothing.
+    fireEvent.click(button('Unfeature'));
+    await waitFor(() => expect(listRow('Fractured Fist').textContent).toContain('Not featured'));
+    await waitFor(() => expect(button('Save Fractured Fist').disabled).toBe(false));
+    calls.length = 0;
+
+    const field = screen.getByLabelText(/Featured place/) as HTMLInputElement;
+    fireEvent.change(field, { target: { value: '4' } });
+    g.start();
+    fireEvent.click(button('Save Fractured Fist'));
+    const tryToClear = () => {
+      expect(button('Unfeature').disabled).toBe(true);
+      expect(field.readOnly).toBe(true);
+      fireEvent.click(button('Unfeature'));
+      fireEvent.change(field, { target: { value: '' } });
+      expect(field.value).toBe('4');
+      // Leaving the form and coming back would start it from the old place.
+      expect((listRow('Cybernoir 2127') as HTMLButtonElement).disabled).toBe(true);
+      expect((screen.getByRole('tab', { name: /Designers/ }) as HTMLButtonElement).disabled).toBe(true);
+    };
+    await g.waitingFor('PUT');
+    tryToClear();
+    await g.release('PUT');
+    await g.waitingFor('read');
+    tryToClear();
+    expect(calls.map((c) => c.method)).toEqual(['PUT']);
+    await g.release('read');
+
+    await waitFor(() => expect(button('Unfeature').disabled).toBe(false));
+    fireEvent.click(button('Unfeature'));
+    await g.release('DELETE');
+    await g.release('read');
+    await waitFor(() => expect(listRow('Fractured Fist').textContent).toContain('Not featured'));
+    expect(calls.map((c) => c.method)).toEqual(['PUT', 'DELETE']);
+    expect(field.value).toBe('');
+  });
+
+  it('a running Unfeature blocks Save until the games are read again; a later Save keeps the game unfeatured', async () => {
+    const calls: Call[] = [];
+    const g = gates();
+    renderAdmin(calls, { hold: g.hold });
+    const field = (await screen.findByLabelText(/Featured place/)) as HTMLInputElement;
+    g.start();
+    fireEvent.click(button('Unfeature'));
+    const tryToSave = () => {
+      expect(button('Save Fractured Fist').disabled).toBe(true);
+      fireEvent.submit(field.form!); // past the disabled button
+    };
+    await g.waitingFor('DELETE');
+    tryToSave();
+    await g.release('DELETE');
+    await g.waitingFor('read');
+    tryToSave();
+    expect(calls.map((c) => c.method)).toEqual(['DELETE']);
+    await g.release('read');
+
+    await waitFor(() => expect(button('Save Fractured Fist').disabled).toBe(false));
+    fireEvent.click(button('Save Fractured Fist'));
+    await g.release('PUT');
+    await g.release('read');
+    await waitFor(() => expect(button('Save Fractured Fist').disabled).toBe(false));
+    expect(calls.map((c) => c.method)).toEqual(['DELETE', 'PUT']);
+    expect(calls[1]!.body!.featuredRank).toBeNull();
+    expect(listRow('Fractured Fist').textContent).toContain('Not featured');
+  });
+
+  it('a failed Save gives the controls back', async () => {
+    const calls: Call[] = [];
+    renderAdmin(calls, { hold: (what) => (what === 'PUT' ? Promise.reject(new Error('offline')) : Promise.resolve()) });
+    await screen.findByLabelText(/Featured place/);
+    fireEvent.click(button('Save Fractured Fist'));
+    expect((await screen.findByRole('alert')).textContent).toContain('offline');
+    await waitFor(() => expect(button('Save Fractured Fist').disabled).toBe(false));
+    expect(button('Unfeature').disabled).toBe(false);
   });
 });
