@@ -364,7 +364,7 @@ export function EndPanel({ result, stat = null, seats, myPlayerId, gameId, gameN
             <span className="place">{i + 1}</span>
             <Avatar name={r.name} size={30} />
             <div className="grow"><div className="name">{r.name}{r.pid === myPlayerId ? ' (you)' : ''}</div><div className="sub">{r.winner ? 'winner' : r.pid === myPlayerId ? 'your seat' : ''}</div></div>
-            <span className="pts" style={{ color: r.winner ? 'var(--accent)' : undefined }}>
+            <span className="pts">
               {stat ? <><small className="pts-label">{stat.label}</small>{stat.values[r.pid] ?? '—'}</> : r.score}
             </span>
           </div>
