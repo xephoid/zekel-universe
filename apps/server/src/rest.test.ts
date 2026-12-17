@@ -12,6 +12,7 @@ import { createDatabase, type DatabaseClient } from './db/index.js';
 import { ConsoleMailer } from './email.js';
 import { buildApp, type UniverseApp } from './app.js';
 import { FakeEngine } from './test-engine.js';
+import { orderCookie } from './test-browser.js';
 
 const ORIGIN = 'http://localhost:5173';
 
@@ -160,7 +161,7 @@ describe('REST', () => {
     const { tableId } = created.json<CreateTableResponse>();
 
     const link = await app.fastify.inject({
-      method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN, cookie }, payload: { email: 'Player@Example.com' },
+      method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN, cookie: `${cookie}; ${await orderCookie(app)}` }, payload: { email: 'Player@Example.com' },
     });
     expect(link.statusCode).toBe(200);
     const nonce = cookieOf(link, 'universe_signin');
@@ -188,7 +189,7 @@ describe('REST', () => {
     expect(rows[0]!.host_user_id).toBe(me.user!.id);
 
     // Signing in again with the same address finds the same user.
-    const link2 = await app.fastify.inject({ method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN }, payload: { email: 'player@example.com' } });
+    const link2 = await app.fastify.inject({ method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN, cookie: await orderCookie(app) }, payload: { email: 'player@example.com' } });
     const url2 = /https?:\/\/\S+/.exec(mailer.sent[1]!.text)![0];
     const token2 = decodeURIComponent(url2.split('#token=')[1]!);
     const done2 = await app.fastify.inject({ method: 'POST', url: '/api/auth/email/complete', headers: { origin: ORIGIN, cookie: cookieOf(link2, 'universe_signin') }, payload: { token: token2 } });
@@ -201,7 +202,7 @@ describe('REST', () => {
   });
 
   async function signIn(email: string): Promise<string> {
-    const link = await app.fastify.inject({ method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN }, payload: { email } });
+    const link = await app.fastify.inject({ method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN, cookie: await orderCookie(app) }, payload: { email } });
     const url = /https?:\/\/\S+/.exec(mailer.sent[mailer.sent.length - 1]!.text)![0];
     const token = decodeURIComponent(url.split('#token=')[1]!);
     const done = await app.fastify.inject({ method: 'POST', url: '/api/auth/email/complete', headers: { origin: ORIGIN, cookie: cookieOf(link, 'universe_signin') }, payload: { token } });
@@ -485,7 +486,7 @@ describe('REST', () => {
   it('rate limits sign-in links per address', async () => {
     let last = 200;
     for (let i = 0; i < 6; i++) {
-      const res = await app.fastify.inject({ method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN }, payload: { email: 'spam@example.com' } });
+      const res = await app.fastify.inject({ method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN, cookie: await orderCookie(app) }, payload: { email: 'spam@example.com' } });
       last = res.statusCode;
     }
     expect(last).toBe(429);
@@ -499,8 +500,8 @@ describe('REST', () => {
       secureCookies: false, logger: false, limits: { linksPerIp: 2 },
     });
     await app.fastify.ready();
-    const ask = (email: string, ip?: string) => app.fastify.inject({
-      method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN, ...(ip ? { 'x-forwarded-for': ip } : {}) }, payload: { email },
+    const ask = async (email: string, ip?: string) => app.fastify.inject({
+      method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN, cookie: await orderCookie(app), ...(ip ? { 'x-forwarded-for': ip } : {}) }, payload: { email },
     });
     expect((await ask('one@example.com')).statusCode).toBe(200);
     expect((await ask('two@example.com')).statusCode).toBe(200);
@@ -509,7 +510,7 @@ describe('REST', () => {
   });
 
   it('rejects an address that is not an email', async () => {
-    const res = await app.fastify.inject({ method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN }, payload: { email: 'nope' } });
+    const res = await app.fastify.inject({ method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN, cookie: await orderCookie(app) }, payload: { email: 'nope' } });
     expect(res.statusCode).toBe(400);
   });
 
@@ -524,7 +525,7 @@ describe('REST', () => {
       secureCookies: false, logger: false, testOutbox: true,
     });
     await app2.fastify.ready();
-    await app2.fastify.inject({ method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN }, payload: { email: 'out@example.com' } });
+    await app2.fastify.inject({ method: 'POST', url: '/api/auth/email/link', headers: { origin: ORIGIN, cookie: await orderCookie(app2) }, payload: { email: 'out@example.com' } });
     const out = await app2.fastify.inject({ method: 'GET', url: '/api/test/outbox' });
     expect(out.statusCode).toBe(200);
     const { mails } = out.json<{ mails: { to: string; text: string }[] }>();
