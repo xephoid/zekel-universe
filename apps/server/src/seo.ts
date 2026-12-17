@@ -13,6 +13,8 @@ const HOME_DESCRIPTION =
   'Play Zekel Games\u2019 board games in your browser: card duels, a detective chase, a solo space season, a candy kingdom and more. Play the AI with no account, or open a table for friends.';
 /** The wordmark card shown when the home page is shared. */
 export const HOME_IMAGE = '/art/share/home.png';
+/** The size scripts/marketing/cards.mjs draws every game's share card at. */
+export const SHARE_CARD = { width: 1200, height: 630 };
 
 export interface SeoGame {
   id: string;
@@ -24,8 +26,11 @@ export interface SeoGame {
   tags: string[];
   /** absolute path on this site (/art/...) or null */
   image: string | null;
+  /** the game's share card (cover and title, SHARE_CARD in size), or null
+   *  when it has none; link previews then show `image` */
+  shareCard: string | null;
   designerName: string;
-  /** listed on the home page and in the sitemap */
+  /** public: on the home page, in the sitemap, and with page tags of its own */
   listed: boolean;
   /** YYYY-MM-DD */
   lastmod: string;
@@ -39,6 +44,8 @@ interface PageMeta {
   path: string | null;
   image: string;
   imageAlt: string;
+  /** given only when known, so a preview can lay the picture out at once */
+  imageSize?: { width: number; height: number };
   jsonLd: unknown | null;
 }
 
@@ -113,8 +120,9 @@ function gameMeta(g: SeoGame): PageMeta {
     title: `${g.name} (${facts}) | ${SITE_NAME}`,
     description: clip(`${facts}. ${g.description} Play it in your browser.`),
     path: gamePath(g.id),
-    image,
-    imageAlt: `${g.name} cover art`,
+    image: g.shareCard ?? image,
+    imageAlt: g.shareCard ? `${g.name}: the cover art beside the title` : `${g.name} cover art`,
+    ...(g.shareCard ? { imageSize: SHARE_CARD } : {}),
     jsonLd: {
       '@context': 'https://schema.org',
       '@type': 'VideoGame',
@@ -133,8 +141,10 @@ function gameMeta(g: SeoGame): PageMeta {
   };
 }
 
-/** The meta for one request path. The home page and each game page get their
- *  own; every other app page gets the site's title and description only. */
+/** The meta for one request path. The home page and each listed game's page
+ *  get their own; every other app page gets the site's title and description
+ *  only. An unlisted game's page is one of those: it reads the same as a game
+ *  that does not exist, so a crawler or a link preview learns nothing. */
 export function pageMeta(pathname: string, games: SeoGame[]): PageMeta {
   const p = pathname.split('?', 1)[0]!.replace(/\/+$/, '') || '/';
   if (p === '/') return homeMeta(games);
@@ -142,7 +152,7 @@ export function pageMeta(pathname: string, games: SeoGame[]): PageMeta {
   if (m) {
     let id: string;
     try { id = decodeURIComponent(m[1]!); } catch { id = ''; }
-    const game = games.find((g) => g.id === id);
+    const game = games.find((g) => g.id === id && g.listed);
     if (game) return gameMeta(game);
   }
   return { ...homeMeta(games), title: SITE_NAME, path: null, jsonLd: null };
@@ -161,6 +171,8 @@ function headTags(meta: PageMeta): string {
     `<meta property="og:description" content="${escapeHtml(meta.description)}" />`,
     url ? `<meta property="og:url" content="${escapeHtml(url)}" />` : '',
     `<meta property="og:image" content="${escapeHtml(image)}" />`,
+    meta.imageSize ? `<meta property="og:image:width" content="${meta.imageSize.width}" />` : '',
+    meta.imageSize ? `<meta property="og:image:height" content="${meta.imageSize.height}" />` : '',
     `<meta property="og:image:alt" content="${escapeHtml(meta.imageAlt)}" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<meta name="twitter:title" content="${escapeHtml(meta.title)}" />`,

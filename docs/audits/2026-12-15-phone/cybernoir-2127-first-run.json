@@ -1,0 +1,103 @@
+{
+  "game": "cybernoir-2127",
+  "server": "https://zekel.games",
+  "script": "https://zekel.games/assets/index-CtT0NV0i.js",
+  "when": "2026-12-16T00:52:35.349Z",
+  "presses": 60,
+  "logLines": 14,
+  "ended": false,
+  "errors": [],
+  "screens": [
+    {
+      "name": "setup",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 12
+    },
+    {
+      "name": "table",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [
+        "table-bench (176 px)"
+      ],
+      "cut": [
+        "Release pending",
+        "Dark City Central Station"
+      ],
+      "smallestText": 7
+    },
+    {
+      "name": "hand",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [
+        "table-bench (176 px)"
+      ],
+      "cut": [
+        "Release pending",
+        "Dark City Central Station"
+      ],
+      "smallestText": 7
+    },
+    {
+      "name": "dialog",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [
+        "table-bench (176 px)"
+      ],
+      "cut": [
+        "Release pending",
+        "Dark City Central Station"
+      ],
+      "smallestText": 7
+    },
+    {
+      "name": "move-list",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "Gus the Noodle GuyWitness (340 x 38)",
+        "SleetThe Detective discards a Location from their hand, pull (340 x 38)",
+        "Yumi SatoTake one card back from your own discard pile. (340 x 38)"
+      ],
+      "covered": [],
+      "blank": [
+        "table-bench (176 px)"
+      ],
+      "cut": [
+        "Release pending",
+        "Dark City Central Station",
+        "The Detective discards a Location from their hand, pulled bl"
+      ],
+      "smallestText": 7
+    },
+    {
+      "name": "menu",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [
+        "table-bench (176 px)"
+      ],
+      "cut": [
+        "Release pending",
+        "Dark City Central Station",
+        "The Detective discards a Location from their hand, pulled bl"
+      ],
+      "smallestText": 7
+    }
+  ]
+}
