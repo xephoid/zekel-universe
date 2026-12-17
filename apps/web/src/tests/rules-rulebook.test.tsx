@@ -11,6 +11,9 @@ import neitherGutsNorGears from '@zekel/neither-guts-nor-gears';
 import { SessionProvider } from '../session';
 import { RulesPage } from '../pages/Rules';
 import { RULEBOOKS } from '../glue';
+import { loadEveryGame } from './games';
+
+await loadEveryGame();
 
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));

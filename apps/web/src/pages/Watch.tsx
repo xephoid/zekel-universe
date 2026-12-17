@@ -9,7 +9,7 @@ import { Link, useParams } from 'react-router-dom';
 import type { GameReferenceResponse, WatchResponse } from '@universe/shared';
 import { FlipRoot, paletteVars, useSystemReducedMotion } from '@zekel/primitives';
 import { api, ApiRequestError } from '../api';
-import { glueFor } from '../glue';
+import { GAME_LOAD_FAILED, useGlue } from '../glue';
 import type { GlueInput } from '@zekel/glue-kit';
 import { JsonInspector, ZoneRenderer } from '@zekel/glue-kit';
 import { Nav } from './Nav';
@@ -54,7 +54,7 @@ export function WatchPage() {
     return () => { stop = true; };
   }, [data?.table.gameId]);
 
-  const glue = data ? glueFor(data.table.gameId) : null;
+  const { glue, ready: glueReady, failed: glueFailed } = useGlue(data?.table.gameId ?? '');
   const input: GlueInput | null = useMemo(() => data ? ({
     view: data.view, previous, legalMoves: [], playerId: null, reference,
     seq: data.seq, engineMove: null, actorPlayerId: null, memory: memory.current,
@@ -67,7 +67,8 @@ export function WatchPage() {
   if (err && !data) {
     return (<div><Nav /><div className="page"><p className="error">{err}</p><Link to="/">Back home</Link></div></div>);
   }
-  if (!data) return (<div><Nav /><div className="page"><p className="muted">Loading…</p></div></div>);
+  if (glueFailed) return (<div><Nav /><div className="page"><p className="error" role="alert">{GAME_LOAD_FAILED}</p><Link to="/">Back home</Link></div></div>);
+  if (!data || !glueReady) return (<div><Nav /><div className="page"><p className="muted">Loading…</p></div></div>);
 
   const next = data.table.nextActorPosition === null ? null : data.seats.find((s) => s.position === data.table.nextActorPosition);
   const status = data.table.status === 'finished' || data.table.result

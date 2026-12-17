@@ -13,6 +13,9 @@ import { SessionProvider } from '../session';
 import { TablePage } from '../pages/Table';
 import { ev } from './fixtures';
 import { GLUES } from '../glue';
+import { loadEveryGame } from './games';
+
+await loadEveryGame();
 
 type Handler = (...args: unknown[]) => void;
 class FakeSocket {
