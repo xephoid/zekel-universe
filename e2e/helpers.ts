@@ -1,7 +1,7 @@
 // Shared helpers for the browser specs. Not a spec file: Playwright refuses
 // imports between spec files.
 
-import { expect, type APIRequestContext, type Browser, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Browser, type ElementHandle, type Page } from '@playwright/test';
 
 export interface Mail { to: string; subject: string; text: string }
 
@@ -64,7 +64,26 @@ export async function pickSeven(page: Page): Promise<void> {
   await expect(page.getByText('7/7')).toBeVisible();
 }
 
-/** Tap a lit card in the bench when there is one; else pick from the menu. */
+/**
+ * Click exactly this element. False when the page took it away before the
+ * click landed; any other failure (covered, hidden, never steady) still throws.
+ */
+async function clickIfStillThere(target: ElementHandle<Element>): Promise<boolean> {
+  try {
+    await target.click();
+    return true;
+  } catch (err) {
+    if (await target.evaluate((el) => el.isConnected)) throw err;
+    return false;
+  }
+}
+
+/**
+ * Tap a lit card in the bench when there is one; else pick from the menu.
+ * Null when there is no move to make right now: no menu, the last move still
+ * being sent (the menu's buttons are disabled), or a menu replaced under us.
+ * A caller in a loop looks again.
+ */
 export async function makeMove(page: Page): Promise<'tap' | 'menu' | null> {
   // The bench, or a game-drawn screen's own bench (Fractured Fist's hand).
   const lit = page.locator('.table-bench .zk-card.zk-lit, .ff-bench .zk-card.zk-lit');
@@ -72,24 +91,23 @@ export async function makeMove(page: Page): Promise<'tap' | 'menu' | null> {
     await lit.first().click();
     return 'tap';
   }
-  const menu = page.locator('.move-menu');
-  if (!(await menu.isVisible())) return null;
-  if (!(await menu.evaluate((el) => (el as HTMLDetailsElement).open))) await menu.locator('summary').click();
-  const buttons = menu.locator('ol button');
-  const labels = await buttons.allTextContents();
+  // Hold on to the menu and the buttons read here. A locator would look them
+  // up again at the click, and by then the same place in the list can be
+  // another move, in a menu that came back closed.
+  const [menu] = await page.locator('.move-menu').elementHandles();
+  if (!menu || !(await menu.isVisible())) return null;
+  const moves = await Promise.all((await menu.$$('ol button')).map(async (button) => ({
+    button,
+    ...(await button.evaluate((el) => ({ label: el.textContent ?? '', disabled: (el as HTMLButtonElement).disabled }))),
+  })));
+  if (moves.length === 0 || moves.some((m) => m.disabled)) return null;
+  if (!(await menu.evaluate((el) => (el as HTMLDetailsElement).open))) {
+    const summary = await menu.$('summary');
+    if (!summary || !(await clickIfStillThere(summary))) return null;
+  }
   // Prefer buying, then moving the turn along, so the game advances and the
   // deck grows; card plays are taken by tap above.
   const order = [/^Buy /i, /^Refine/i, /^Skip/i, /^Advance/i, /^End turn/i];
-  for (const re of order) {
-    const i = labels.findIndex((l) => re.test(l));
-    if (i >= 0) {
-      await buttons.nth(i).click();
-      return 'menu';
-    }
-  }
-  if (labels.length > 0) {
-    await buttons.first().click();
-    return 'menu';
-  }
-  return null;
+  const pick = order.map((re) => moves.find((m) => re.test(m.label))).find(Boolean) ?? moves[0]!;
+  return (await clickIfStillThere(pick.button)) ? 'menu' : null;
 }
