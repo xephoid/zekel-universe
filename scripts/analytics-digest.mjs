@@ -28,7 +28,7 @@ import { parseArgs } from 'node:util';
 export const SITE_HOST = 'zekel.games';
 /** The utm_source on our own test visits. */
 export const AUDIT_SOURCE = 't55-audit';
-/** Before the site sent its first event; where the game history starts. */
+/** Before the site sent its first event; where every read starts. */
 export const HISTORY_START = Date.parse('2026-11-01T00:00:00Z');
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -199,11 +199,8 @@ export function report(now, before, { start, end, includeAudit }) {
   return `${lines.join('\n')}\n`;
 }
 
-/**
- * Every event in start <= time < end, or only those named `event`. Fails
- * rather than return part of the answer.
- */
-export async function fetchEvents({ host, projectId, key, event, start, end, fetchFn = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+/** Every event in start <= time < end. Fails rather than return part of the answer. */
+export async function fetchEvents({ host, projectId, key, start, end, fetchFn = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const found = new Map();
   let before = end;
   for (let page = 0; page < MAX_PAGES; page += 1) {
@@ -214,7 +211,6 @@ export async function fetchEvents({ host, projectId, key, event, start, end, fet
     url.searchParams.set('limit', String(PAGE_SIZE));
     url.searchParams.set('after', new Date(start - 1).toISOString());
     url.searchParams.set('before', new Date(before).toISOString());
-    if (event) url.searchParams.set('event', event);
 
     let res;
     for (let attempt = 0; ; attempt += 1) {
@@ -281,9 +277,10 @@ export async function digest({ argv, env, now = Date.now(), fetchFn, wait }) {
   const includeAudit = values['include-audit'];
   const from = { ...settings(values, env), fetchFn, wait, end };
 
-  const recent = await fetchEvents({ ...from, start: start - 7 * DAY });
-  const finishes = await fetchEvents({ ...from, start: HISTORY_START, event: 'game_finished' });
-  const all = siteEvents([...recent, ...finishes]);
+  // Every event since the site began, not only the finishes: the tag that marks
+  // an old visit as ours may be on its pageview alone, and that visit's games
+  // must not make anyone a return player.
+  const all = siteEvents(await fetchEvents({ ...from, start: HISTORY_START }));
   const events = includeAudit ? all : withoutAudit(all);
   return report(summarize(events, start, end), summarize(events, start - 7 * DAY, start), { start, end, includeAudit });
 }

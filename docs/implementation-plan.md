@@ -1815,10 +1815,12 @@ the seven whole days (UTC) before today, so two runs on one day agree.
   split by the site the visitor came from.
 - **Left out:** events from any host but `zekel.games` (the PostHog project is
   shared), and our own test visits, tagged `utm_source=t55-audit`: one
-  tagged event leaves out its whole visit and every table that visit touched.
+  tagged event leaves out its whole visit and every table that visit touched,
+  however long ago. For that, each run reads every event since the site began.
   `--include-audit` counts those too, to check the digest against a known
   game.
 - **No half reports.** If any page of events cannot be read, it prints no
-  report and exits with 1.
+  report and exits with 1. That includes passing 100,000 events in all, the
+  most one run reads; by then it needs a narrower way to read old events.
 - **Text from events is not trusted.** The sending key is public, so names
   are cut down to plain characters before they are printed.

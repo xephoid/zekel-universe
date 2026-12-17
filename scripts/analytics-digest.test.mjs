@@ -30,7 +30,6 @@ function fakePosthog(list, calls = []) {
     const q = url.searchParams;
     const hits = list
       .filter((e) => Date.parse(e.timestamp) > Date.parse(q.get('after')) && Date.parse(e.timestamp) < Date.parse(q.get('before')))
-      .filter((e) => !q.get('event') || e.event === q.get('event'))
       .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
     const limit = Number(q.get('limit'));
     return Response.json({ results: hits.slice(0, limit), next: hits.length > limit ? 'https://elsewhere.example/steal' : null });
@@ -199,4 +198,24 @@ test('the whole report, from replies to text', async () => {
   const withAudit = await run('--include-audit');
   assert.match(withAudit, /\*\*Completed games: 2\*\*/);
   assert.match(withAudit, /- t55-audit: 1/);
+});
+
+test('an old test visit, tagged only on its pageview, cannot make a return player', async () => {
+  const old = START - 30 * DAY;
+  const list = [
+    raw('$pageview', old, 'us', { utm_source: 't55-audit' }),
+    // Same visit, no tag; and someone else at the same table.
+    finish(old + 1, 'us', 't0'),
+    finish(old + 2, 'other', 't0'),
+    finish(old + 3, 'real', 't1'),
+    // All three complete another game this week, in new visits.
+    finish(START + 1, 'us', 't2', { $session_id: 'later-us' }),
+    finish(START + 2, 'other', 't3', { $session_id: 'later-other' }),
+    finish(START + 3, 'real', 't4', { $session_id: 'later-real' }),
+  ];
+  const run = (...argv) => digest({ argv, env: ENV, now: END + 5, fetchFn: fakePosthog(list) });
+  const text = await run();
+  assert.match(text, /\| Return players \| 1 \| 0 \|/);
+  assert.match(text, /\*\*Completed games: 3\*\*/);
+  assert.match(await run('--include-audit'), /\| Return players \| 3 \| 0 \|/);
 });
