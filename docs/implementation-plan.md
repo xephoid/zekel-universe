@@ -1762,6 +1762,26 @@ every game with a phone layout. All three are rules under
 - **The engine's move list is thumb-sized:** every row and its summary at
   least 44 px tall (they were 24 px).
 
+**Second pass (2026-12-16)**, from a review of the first and a new phone
+audit. Same scope, same spec.
+
+- **No lesson loses its end.** A long single sentence was cut at two lines
+  with no More to open it. The lesson now measures its own words and offers
+  More whenever they are cut, as well as when there is a second sentence.
+- **An empty bench takes no room.** Cybernoir keeps the hand in the column on
+  a phone, and the empty bench left a strip 176 px tall under the turn
+  buttons.
+- **More thumb-sized parts:** a form's answers (20 px before), the pace and
+  replay buttons wherever a game puts the last move (30 to 32 px), rows of
+  cards drawn as a list (38 px), and setup's shortcut buttons such as
+  Fractured Fist's "Use the default seven" (32 px).
+- **The turn pill still stops at two lines.** The games' own labels are
+  short (about 30 characters at most); the spec measures one of them. "Waiting
+  on" a player with a very long name may be cut.
+- **Left for the game packages:** Warble Way's own 40 px buttons, and Word
+  Debauchee's 8 px gap between placed tiles and its clue values that break in
+  the middle of a word.
+
 **The phone audit, run again (2026-12-15).** All seven games have a phone
 layout on the live site and can be played there. The report, what is left to
 fix per game, and the screenshots are in

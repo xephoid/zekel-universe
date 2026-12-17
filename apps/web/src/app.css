@@ -516,6 +516,7 @@ label.option-card { position: relative; padding-right: 40px; }
 .rules-section h2 { font-size: 18px; font-weight: 600; margin: 24px 0 8px; color: inherit; scroll-margin-top: 16px; }
 .rules-section:first-child h2 { margin-top: 0; }
 .rules-section p { font-size: 14px; line-height: 1.55; margin: 0 0 10px; white-space: pre-line; }
+.rules-layout { font-family: ui-monospace, Consolas, Menlo, monospace; font-size: 13px; line-height: 1.4; margin: 0 0 10px; white-space: pre; max-width: 100%; overflow-x: auto; }
 .rules-intro + .rules-section h2 { margin-top: 16px; }
 .json-inspector {
   background: var(--bg-raised); border: 1px solid var(--line);
@@ -675,13 +676,21 @@ label.option-card { position: relative; padding-right: 40px; }
 /* the engine's move list is pressed with a thumb too */
 .table-shell.phone .move-menu summary { min-height: 44px; display: flex; align-items: center; }
 .table-shell.phone .move-menu button { min-height: 44px; width: 100%; padding: 8px 6px; }
+/* so are a form's answers, a chooser's moves, a list of cards, and the pace
+   and replay buttons wherever a game puts the last move */
+.table-shell.phone .radio-row label { min-height: 44px; min-width: 0; overflow-wrap: anywhere; }
+.table-shell.phone .radio-row input { flex: none; }
+.table-shell.phone .chooser button { min-height: 44px; }
+.table-shell.phone .zk-card-row { min-height: 44px; }
+.table-shell.phone .caption-controls :is(.btn, .chip-btn) { min-height: 44px; min-width: 44px; }
+/* a game that keeps its hand in the column leaves the bench empty: no strip */
+.table-shell.phone .table-bench:empty { display: none; }
 .menu-sheet { display: flex; flex-direction: column; gap: 14px; }
 .menu-sheet h2 { margin: 0; }
 .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .menu-grid > * { min-height: 48px; justify-content: center; }
 .menu-kicker { margin: 0 0 8px; font: 700 11px/1 var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: var(--fg-muted); }
 .menu-sheet .caption-card { position: static; width: auto; align-self: stretch; animation: none; }
-.menu-sheet .caption-controls :is(.btn, .chip-btn) { min-height: 44px; }
 .menu-sheet .log { max-height: none; }
 .menu-leave { align-self: center; min-height: 44px; display: inline-flex; align-items: center; }
 
@@ -747,6 +756,7 @@ label.option-card { position: relative; padding-right: 40px; }
 
   /* buttons and fields a thumb presses */
   .page .btn.small { min-height: 44px; padding: 0 14px; font-size: 13px; }
+  .page .chip-btn { min-height: 44px; }
   .page .invite-actions button { min-height: 44px; padding: 0 8px; }
   .page .crumb { min-height: 44px; display: inline-flex; align-items: center; }
   .page .field input, .page .field select, .page .input { font-size: 16px; min-height: 44px; }
