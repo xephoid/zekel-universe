@@ -291,17 +291,71 @@ describe('schema 9', () => {
   });
 });
 
+/** Take a fresh database back to how an older server left it, then open it
+ *  again. Before 10 there was no sign_in_order table and no browser columns. */
+async function upgradeFromBefore10(url: string, from: 8 | 9) {
+  const made = await createDatabase(url);
+  await sql`DROP TABLE sign_in_order`.execute(made.db);
+  await sql`ALTER TABLE auth_sessions DROP COLUMN browser_hash`.execute(made.db);
+  await sql`ALTER TABLE sign_in_links DROP COLUMN browser_hash`.execute(made.db);
+  await sql`ALTER TABLE sign_in_links DROP COLUMN start_turn`.execute(made.db);
+  await made.db.insertInto('games').values({
+    engine_game_id: 'a', name: 'Alpha', designer_name: 'Zekel Games', player_count: '2', min_players: 2, max_players: 2,
+    supports_ai: 1, play_time: '', tags: '[]', cover_image: null, description: '', rules_url: null, visibility: 'public',
+  }).execute();
+  await sql`INSERT INTO sign_in_links (id, token_hash, email, created_at, expires_at)
+    VALUES ('l1', 'h', 'player@example.com', 'then', 'later')`.execute(made.db);
+  await made.db.updateTable('schema_version').set({ version: from }).execute();
+  await made.close();
+
+  const upgraded = await createDatabase(url);
+  try {
+    const { db } = upgraded;
+    expect((await db.selectFrom('schema_version').select('version').executeTakeFirstOrThrow()).version).toBe(SCHEMA_VERSION);
+    const link = await db.selectFrom('sign_in_links').selectAll().where('id', '=', 'l1').executeTakeFirstOrThrow();
+    expect(link.browser_hash).toBeNull();
+    expect(link.start_turn).toBeNull();
+    await db.selectFrom('auth_sessions').select('browser_hash').execute();
+    await db.selectFrom('sign_in_order').selectAll().execute();
+    // Only the step to 9 gives out featured places; a database already at 9
+    // with none set was cleared by an admin.
+    const game = await db.selectFrom('games').select('featured_rank').executeTakeFirstOrThrow();
+    expect(game.featured_rank).toBe(from === 8 ? 1 : null);
+  } finally {
+    await upgraded.close();
+  }
+}
+
+describe('schema 10', () => {
+  it.each([8, 9] as const)('upgrades a version %i SQLite database, keeping its rows', async (from) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'universe-db-'));
+    try {
+      await upgradeFromBefore10(`sqlite:${path.join(dir, 'old.db')}`, from);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+});
+
 const PG = process.env.TEST_DATABASE_URL;
 
+/** Every table, so a Postgres test starts from nothing. */
+async function dropAll(url: string) {
+  const database = await createDatabase(url);
+  for (const t of ['notifications', 'table_events', 'invites', 'seats', 'tables', 'game_updates', 'games', 'designers', 'media', 'friendships', 'sign_in_links', 'sign_in_order', 'guests', 'auth_sessions', 'identities', 'users', 'schema_version']) {
+    await sql.raw(`DROP TABLE IF EXISTS ${t} CASCADE`).execute(database.db);
+  }
+  await database.close();
+}
+
 describe.skipIf(!PG)('postgres', () => {
+  it.each([8, 9] as const)('upgrades a version %i database, keeping its rows', async (from) => {
+    await dropAll(PG!);
+    await upgradeFromBefore10(PG!, from);
+  });
+
   it('runs the schema, a full move flow, and keeps sequence numbers unique under concurrent writers', async () => {
-    const database = await createDatabase(PG!);
-    const { db } = database;
-    // Fresh tables for this run.
-    for (const t of ['notifications', 'table_events', 'invites', 'seats', 'tables', 'game_updates', 'games', 'designers', 'media', 'friendships', 'sign_in_links', 'guests', 'auth_sessions', 'identities', 'users', 'schema_version']) {
-      await sql.raw(`DROP TABLE IF EXISTS ${t} CASCADE`).execute(db);
-    }
-    await database.close();
+    await dropAll(PG!);
     const fresh = await createDatabase(PG!);
     try {
       const engine = new FakeEngine();
