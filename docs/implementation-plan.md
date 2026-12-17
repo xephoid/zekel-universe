@@ -1762,6 +1762,12 @@ every game with a phone layout. All three are rules under
 - **The engine's move list is thumb-sized:** every row and its summary at
   least 44 px tall (they were 24 px).
 
+**The phone audit, run again (2026-12-15).** All seven games have a phone
+layout on the live site and can be played there. The report, what is left to
+fix per game, and the screenshots are in
+`docs/audits/2026-12-15-phone/README.md`. To run it on any server, use
+`e2e/phone-audit.config.ts`; it is not part of `pnpm test:e2e`.
+
 ## 23. Site analytics (decided 2026-10-16 and 2026-11-11, built 2026-11-11)
 
 Launch task T07, first half. Decision D4 (2026-10-16): one PostHog project for
