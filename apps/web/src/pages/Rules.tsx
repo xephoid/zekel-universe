@@ -47,14 +47,17 @@ export function splitRulesSections(rules: string): RulesSections {
       sections.push({ heading: line.slice(3).trim(), body: current });
     } else current.push(line);
   }
-  const used = new Map<string, number>();
+  // Every slug is an HTML id on the page, so each one is checked against all
+  // the earlier ones: "Setup", "Setup", "Setup 2" must not give "setup-2" twice.
+  const used = new Set<string>();
   return {
     intro: paragraphsOf(intro.join('\n')),
     sections: sections.map((sec, i) => {
       const base = rulesSlug(sec.heading) || `section-${i + 1}`;
-      const n = (used.get(base) ?? 0) + 1;
-      used.set(base, n);
-      return { heading: sec.heading, slug: n > 1 ? `${base}-${n}` : base, paragraphs: paragraphsOf(sec.body.join('\n')) };
+      let slug = base;
+      for (let n = 2; used.has(slug); n++) slug = `${base}-${n}`;
+      used.add(slug);
+      return { heading: sec.heading, slug, paragraphs: paragraphsOf(sec.body.join('\n')) };
     }),
   };
 }
