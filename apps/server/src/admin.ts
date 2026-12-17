@@ -31,6 +31,9 @@ export interface AdminDeps {
   catalog: () => Promise<GameCatalogEntry[]>;
   listAllUpdates: () => Promise<GameUpdate[]>;
   designerProfile: (d: DB['designers']) => DesignerProfile;
+  /** Called after a game's row is saved: the page tags and the sitemap must
+   *  not go on showing a game that was just unlisted. */
+  gameSaved: () => void;
   HttpError: HttpErrorClass;
 }
 
@@ -150,6 +153,7 @@ export function registerAdmin(app: FastifyInstance, deps: AdminDeps): void {
       designer_slug: designerSlug, designer_name: designerName,
       featured_rank: rank ?? null, visibility: b.visibility,
     }).where('engine_game_id', '=', id).execute();
+    deps.gameSaved();
     audit(req, adminId, 'game.update', id);
     return { ok: true };
   });

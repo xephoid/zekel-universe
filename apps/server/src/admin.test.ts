@@ -168,6 +168,16 @@ describe('admin', () => {
     expect(g.supportsAi).toBe(true);
   });
 
+  it('unlisting a game takes it out of the sitemap at once, and listing it puts it back (T50)', async () => {
+    const boss = await signIn(ADMIN);
+    const inSitemap = async () => (await send('GET', '/sitemap.xml')).body.includes('/games/fractured-fist<');
+    expect(await inSitemap()).toBe(true); // this read fills the one-minute cache
+    expect((await send('PUT', '/api/admin/games/fractured-fist', boss, ffEdit({ visibility: 'unlisted' }))).statusCode).toBe(200);
+    expect(await inSitemap()).toBe(false);
+    expect((await send('PUT', '/api/admin/games/fractured-fist', boss, ffEdit())).statusCode).toBe(200);
+    expect(await inSitemap()).toBe(true);
+  });
+
   it('checks every game field it is given', async () => {
     const boss = await signIn(ADMIN);
     const tries: Array<Partial<AdminGameEdit>> = [
