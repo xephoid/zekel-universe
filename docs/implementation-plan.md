@@ -1792,5 +1792,32 @@ the whole site, with the game told apart by an event property.
   anonymous visitor. Do Not Track is respected. PostHog keeps its visitor id
   in browser storage, not a cookie.
 - **Still open:** a consent notice, if one is wanted, before any tracking
-  beyond this; a same-site path for events so ad blockers do not drop them;
-  the weekly digest (T08) once events have settled.
+  beyond this; a same-site path for events so ad blockers do not drop them.
+
+### The weekly digest (T08, built 2026-12-16)
+
+`node scripts/analytics-digest.mjs` prints a week's visits and games as text,
+next to the week before. It only reads from PostHog and only prints; running
+it every week is the job of whatever schedules it. With no `--end` it counts
+the seven whole days (UTC) before today, so two runs on one day agree.
+
+- **Settings**, on the machine that runs it and never on the site's host:
+  `POSTHOG_PROJECT_ID`, and a personal key (`phx_...`) that can read events,
+  in `POSTHOG_READ_KEY` or in a file named with `--key-file`. The site's own
+  `phc_...` key can only send.
+- **Completed game:** one table id with at least one `game_finished`, counted
+  in the week it first ended. Each open browser sends its own event, so
+  events are never counted.
+- **Multiplayer:** a completed game with `game_finished` from two or more
+  visitor ids. **Return player:** a visitor id that completes a game seven or
+  more days after its first completed one.
+- **Unattributed:** a visit with no `utm_source`. It stays on its own lines,
+  split by the site the visitor came from.
+- **Left out:** events from any host but `zekel.games` (the PostHog project is
+  shared), and our own test visits, tagged `utm_source=t55-audit`.
+  `--include-audit` counts those too, to check the digest against a known
+  game.
+- **No half reports.** If any page of events cannot be read, it prints no
+  report and exits with 1.
+- **Text from events is not trusted.** The sending key is public, so names
+  are cut down to plain characters before they are printed.
