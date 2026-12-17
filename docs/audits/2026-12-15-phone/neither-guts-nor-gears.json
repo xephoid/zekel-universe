@@ -1,0 +1,279 @@
+{
+  "game": "neither-guts-nor-gears",
+  "server": "https://zekel.games",
+  "script": "https://zekel.games/assets/index-CtT0NV0i.js",
+  "when": "2026-12-16T01:02:18.656Z",
+  "presses": 60,
+  "logLines": 80,
+  "ended": false,
+  "errors": [],
+  "screens": [
+    {
+      "name": "setup",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 12
+    },
+    {
+      "name": "table",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "Fold the decision down to see more of the map (390 x 28)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Gain one extra Move/Battle action card. Remove it at the upk",
+        "Gain a battle strategy card. It counts for technology like a",
+        "At the start of a Move/Battle action, before movement, may s",
+        "All other allied units in the battle gain +1 DEF. If Warden ",
+        "All other allied units in the battle gain +2 DMG, subject to",
+        "+5 culture per round during the income step. No income while",
+        "May make two unit or building purchases per Build action, ea",
+        "Unlocks treaties. Existing treaties survive Envoy's death; f",
+        "Gain one extra Build action card. Remove it at the upkeep af",
+        "When placed, grants free collectors at once: two Surfs for a",
+        "Gain one extra Research action card. Remove it at the upkeep",
+        "May make two Research purchases: technologies, battle cards,",
+        "Gain one unresearched technology from your species' list for"
+      ],
+      "smallestText": 9
+    },
+    {
+      "name": "draft-your-leader",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "Fold the decision down to see more of the map (390 x 28)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Gain one extra Move/Battle action card. Remove it at the upk",
+        "Gain a battle strategy card. It counts for technology like a",
+        "At the start of a Move/Battle action, before movement, may s",
+        "All other allied units in the battle gain +1 DEF. If Warden ",
+        "All other allied units in the battle gain +2 DMG, subject to",
+        "+5 culture per round during the income step. No income while",
+        "May make two unit or building purchases per Build action, ea",
+        "Unlocks treaties. Existing treaties survive Envoy's death; f",
+        "Gain one extra Build action card. Remove it at the upkeep af",
+        "When placed, grants free collectors at once: two Surfs for a",
+        "Gain one extra Research action card. Remove it at the upkeep",
+        "May make two Research purchases: technologies, battle cards,",
+        "Gain one unresearched technology from your species' list for"
+      ],
+      "smallestText": 9
+    },
+    {
+      "name": "choose-a-starting-site",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "Fold the decision down to see more of the map (390 x 28)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 9
+    },
+    {
+      "name": "place-one-card-or-pass",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "Fold the decision down to see more of the map (390 x 28)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Upkeep rotates the first-player token (including before roun"
+      ],
+      "smallestText": 9
+    },
+    {
+      "name": "unlock-one-technology-or-draw-a-card",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "Fold the decision down to see more of the map (390 x 28)"
+      ],
+      "covered": [
+        "Read tile E2 · Ore under "
+      ],
+      "blank": [],
+      "cut": [
+        "Evokers, Enchantresses, and Clerics may reduce an incoming h",
+        "Gain a second Move/Battle action card for the rest of the ga",
+        "Gain a second Research action card for the rest of the game ",
+        "Gain a second Build action card for the rest of the game (wi",
+        "Each committed Surf produces two of its tile's resource. Sur",
+        "Upkeep rotates the first-player token (including before roun"
+      ],
+      "smallestText": 7
+    },
+    {
+      "name": "one-tile-as-many-units-as-you-like",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "Fold the decision down to see more of the map (390 x 28)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Upkeep rotates the first-player token (including before roun"
+      ],
+      "smallestText": 7
+    },
+    {
+      "name": "buy-one-thing",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "Fold the decision down to see more of the map (390 x 28)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Wizard Missile costs 1 mana per attack. Researched Ice Blast",
+        "Requires Library of Illusion. Assigns a hero as a spy; no se",
+        "Requires Library of Enchantment. Enhance: +2 DMG to one unit",
+        "Requires Temple. Each Cleric may prevent one death per initi",
+        "Additional or replacement base on the map. Spawns map units.",
+        "Upkeep rotates the first-player token (including before roun"
+      ],
+      "smallestText": 9
+    },
+    {
+      "name": "pay-for-surf",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "Fold the decision down to see more of the map (390 x 28)",
+        "Surf ×3 (78 x 30)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Upkeep rotates the first-player token (including before roun"
+      ],
+      "smallestText": 9
+    },
+    {
+      "name": "menu",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "You played Build (358 x 18)",
+        "The Foundry bought a Core (358 x 18)",
+        "The Foundry played Build (358 x 18)",
+        "You moved 1 unit from C3 to C4 (358 x 18)",
+        "You played Move/Battle (358 x 18)",
+        "The Foundry skipped their Research (358 x 18)",
+        "The Foundry played Research (358 x 18)",
+        "You moved 1 unit from C4 to C3 (358 x 18)",
+        "The Foundry moved 1 unit from G3 to G4 (358 x 18)",
+        "The Foundry played Move/Battle (358 x 18)",
+        "You skipped your Research (358 x 18)",
+        "You played Research (358 x 18)",
+        "Action phase: 7 cards on the stack resolve, last placed firs (358 x 16)",
+        "You passed for the round (358 x 18)",
+        "The Foundry passed for the round (358 x 18)",
+        "You placed an action card face down (358 x 18)",
+        "The Foundry placed an action card face down (358 x 18)",
+        "Planning: The Covenant places first (358 x 16)",
+        "Upkeep (358 x 16)",
+        "End of the round (358 x 16)",
+        "The Foundry gained 2 culture (now 3) (358 x 18)",
+        "Culture income (358 x 16)",
+        "You recruited a Surf (358 x 18)",
+        "The Foundry moved 1 unit from G4 to G3 (358 x 18)",
+        "Planning: The Foundry places first (358 x 16)",
+        "The Foundry gained 1 culture (now 1) (358 x 18)",
+        "You moved 1 unit from C5 to C4 (358 x 18)",
+        "You moved 1 unit from C6 to C5 (358 x 18)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Upkeep rotates the first-player token (including before roun",
+        "The Foundry commits 1 collector(s) producing 1 water: Water "
+      ],
+      "smallestText": 8
+    },
+    {
+      "name": "seats",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Upkeep rotates the first-player token (including before roun"
+      ],
+      "smallestText": 8
+    },
+    {
+      "name": "faction-board",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Additional or replacement base on the map. Spawns map units.",
+        "Permits Ice Blast, Fiery Explosion, Mana Shield and Extra Mo",
+        "Unlocks Illusionist recruitment and Invisible and Extra Rese",
+        "Unlocks Enchantress recruitment and Dehance and Extra Build ",
+        "Upkeep rotates the first-player token (including before roun"
+      ],
+      "smallestText": 8
+    },
+    {
+      "name": "faction-cards",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Upkeep rotates the first-player token (including before roun"
+      ],
+      "smallestText": 8
+    },
+    {
+      "name": "faction-research",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Gain a second Move/Battle action card for the rest of the ga",
+        "Gain a second Research action card for the rest of the game ",
+        "Gain a second Build action card for the rest of the game (wi",
+        "Each committed Surf produces two of its tile's resource. Sur",
+        "Upkeep rotates the first-player token (including before roun"
+      ],
+      "smallestText": 8
+    },
+    {
+      "name": "faction-treaties",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Upkeep rotates the first-player token (including before roun"
+      ],
+      "smallestText": 8
+    }
+  ]
+}

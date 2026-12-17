@@ -1,0 +1,111 @@
+{
+  "game": "word-debauchee",
+  "server": "https://zekel.games",
+  "script": "https://zekel.games/assets/index-CtT0NV0i.js",
+  "when": "2026-12-16T00:53:52.900Z",
+  "presses": 60,
+  "logLines": 40,
+  "ended": false,
+  "errors": [],
+  "screens": [
+    {
+      "name": "setup",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 12
+    },
+    {
+      "name": "table",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 12
+    },
+    {
+      "name": "keep-a-word",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 12
+    },
+    {
+      "name": "play-clues",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10
+    },
+    {
+      "name": "lay-down",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10
+    },
+    {
+      "name": "guess",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "Put the tile here (8 x 40)",
+        "R, tap to move it (36 x 40)",
+        "E, tap to move it (36 x 40)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10
+    },
+    {
+      "name": "guess-holding",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "Put the tile here (8 x 40)",
+        "R, tap to move it (36 x 40)",
+        "E, tap to move it (36 x 40)",
+        "S, the tile you are placing (36 x 40)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10
+    },
+    {
+      "name": "answer",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10
+    },
+    {
+      "name": "menu",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10
+    }
+  ]
+}
