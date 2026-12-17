@@ -21,6 +21,9 @@ test('home downloads no game; a game fetched later does not restyle the site', a
   expect(scripts).toHaveLength(1);
   const before = await muted(page);
 
+  // Found by search: home draws only the eight newest games, and which those
+  // are depends on the catalogue.
+  await page.getByRole('searchbox', { name: 'Search games' }).fill('Neither Guts nor Gears');
   await page.locator('.newest-card', { hasText: 'Neither Guts nor Gears' }).click();
   await page.getByRole('link', { name: 'Play now' }).click();
   await expect(page.getByRole('heading', { name: "The game's own choices" })).toBeVisible();
