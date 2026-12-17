@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { GameCatalogEntry, GameReferenceResponse, SeatSpec, TableMode } from '@universe/shared';
 import { api, ApiRequestError } from '../api';
-import { glueFor } from '../glue';
+import { GAME_LOAD_FAILED, useGlue } from '../glue';
 import type { SetupAnswers, SetupField, SetupSeat } from '@zekel/glue-kit';
 import { useSession } from '../session';
 import { GroupedPicker, PickSlots, isGrouped } from './GroupedPick';
@@ -57,7 +57,9 @@ export function SetupPage() {
     api.reference(id).then(setReference).catch((e) => setErr((e as Error).message));
   }, [id, params]);
 
-  const glue = glueFor(id);
+  // Until the game's code is here its own choices are unknown, so the table
+  // cannot start: it would open without asking them.
+  const { glue, ready: glueReady, failed: glueFailed } = useGlue(id);
   const setupSeats: SetupSeat[] = useMemo(() => [
     { position: 0, kind: 'human', host: true },
     ...seats.map((s, i): SetupSeat => (s.kind === 'friend' ? { position: i + 1, kind: 'human', host: false } : { position: i + 1, kind: 'ai', host: false, aiDifficulty: s.level })),
@@ -78,7 +80,7 @@ export function SetupPage() {
   const shown = fields.filter(inPlay);
   const fieldsAnswered = shown.every((f) => answered(f, answers[f.key]));
   const modeAnswered = aiOnly || mode !== '';
-  const ready = !!game && !!reference && fieldsAnswered && modeAnswered && (aiOnly || session.signedIn);
+  const ready = !!game && !!reference && glueReady && fieldsAnswered && modeAnswered && (aiOnly || session.signedIn);
 
   function pick(field: SetupField, value: string) {
     setAnswers((prev) => {
@@ -97,7 +99,7 @@ export function SetupPage() {
   const grouped = shown.filter(isGrouped);
 
   async function start() {
-    if (!game || !reference) return;
+    if (!game || !reference || !glueReady) return;
     if (!aiOnly && !mode) { setErr('Choose live or by turns.'); return; }
     if (!fieldsAnswered) { setErr("Answer each of the game's own choices. They are real decisions, not defaults."); return; }
     if (!aiOnly && !session.signedIn) { setErr('Sign in to open a table with friends.'); return; }
@@ -124,7 +126,8 @@ export function SetupPage() {
   }
 
   const startLabel = busy ? 'Starting…' : aiOnly ? 'Start the game' : 'Open the lobby';
-  const hint = !game || !reference ? 'Loading the game…'
+  const hint = glueFailed ? 'Reload the page to try again.'
+    : !game || !reference || !glueReady ? 'Loading the game…'
     : !aiOnly && !session.signedIn ? 'Sign in to open a table with friends; guests can still join by link.'
     : !fieldsAnswered ? (grouped.length > 0 && grouped.some((f) => (Array.isArray(answers[f.key]) ? (answers[f.key] as string[]).length : 0) !== f.pick)
       ? `Pick ${grouped.map((f) => f.pick - (Array.isArray(answers[f.key]) ? (answers[f.key] as string[]).length : 0)).reduce((a, b) => a + b, 0)} more.`
@@ -142,6 +145,7 @@ export function SetupPage() {
             <h1 style={{ marginTop: 10 }}>Set up the table</h1>
           </div>
           {err && <p className="error" role="alert">{err}</p>}
+          {glueFailed && <p className="error" role="alert">{GAME_LOAD_FAILED}</p>}
 
           <section>
             <div className="row-head" style={{ justifyContent: 'space-between' }}>

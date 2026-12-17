@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GameReferenceResponse, MoveAck, QueryAck, TableEventWire, TableResponse, UndoAck } from '@universe/shared';
 import { api, ApiRequestError } from '../api';
+import { useGlue, type GlueState } from '../glue';
 import { connectTable, type TableConnection } from '../socket';
 import { usePlaybackQueue, type PlaybackApi } from '../playback/usePlaybackQueue';
 
@@ -36,6 +37,8 @@ function save(tableId: string, event: TableEventWire): void {
 export interface TableApi {
   table: TableResponse | null;
   reference: GameReferenceResponse | null;
+  /** the game's own code; nothing plays until it is here */
+  glue: GlueState;
   mySeat: number | null;
   playback: PlaybackApi;
   /** the table's past before this page started showing it, for the log:
@@ -53,6 +56,7 @@ export function useTable(tableId: string, enabled: boolean): TableApi {
   const playback = usePlaybackQueue();
   const [table, setTable] = useState<TableResponse | null>(null);
   const [reference, setReference] = useState<GameReferenceResponse | null>(null);
+  const glue = useGlue(table?.table.gameId ?? '');
   const [mySeat, setMySeat] = useState<number | null>(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,9 +86,11 @@ export function useTable(tableId: string, enabled: boolean): TableApi {
     return () => { stop = true; };
   }, [table?.table.gameId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Starting position, then the live subscription.
+  // Starting position, then the live subscription. Both wait for the game's
+  // code: an event played before it arrives would be drawn as raw data, and
+  // would skip the moment (a strike) the game plays first.
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !glue.ready) return;
     let cancelled = false;
     let conn: TableConnection | null = null;
     (async () => {
@@ -136,7 +142,7 @@ export function useTable(tableId: string, enabled: boolean): TableApi {
       connRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tableId, enabled]);
+  }, [tableId, enabled, glue.ready]);
 
   // Remember the last event shown so a reload resumes from it.
   const current = playback.state.current;
@@ -152,6 +158,7 @@ export function useTable(tableId: string, enabled: boolean): TableApi {
   return {
     table,
     reference,
+    glue,
     mySeat,
     playback,
     history,

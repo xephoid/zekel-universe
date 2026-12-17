@@ -12,14 +12,16 @@ import { useSearchParams } from 'react-router-dom';
 import type { GameReferenceResponse, LegalMove, UnavailableMove } from '@universe/shared';
 import { Card, CardZone, FlipRoot } from '@zekel/primitives';
 import type { GlueInput } from '@zekel/glue-kit';
-import { warbleWayGlue, warbleWayGallery } from '../glue';
+import { GLUES, loadGame, loadWarbleWayGallery, type warbleWayGallery } from '../glue';
 import { api } from '../api';
 
 // The game's own screen, through its glue module (which also brings the
 // theme's stylesheet): the dev page reaches the game the same way the table
 // does. The gallery below the screen comes through the same door.
+await loadGame('warble-way-galaxy');
+const warbleWayGlue = GLUES['warble-way-galaxy']!;
 const WwScreen = warbleWayGlue.Screen!;
-const { ICON_FILES, Icon, MEANINGS, MeaningIcon, ATTACKERS, RACES, REDSHIRT, faceUrl, Hologram, deckIds, travelCard, TravelCard, TravelCardBack } = warbleWayGallery;
+const { ICON_FILES, Icon, MEANINGS, MeaningIcon, ATTACKERS, RACES, REDSHIRT, faceUrl, Hologram, deckIds, travelCard, TravelCard, TravelCardBack } = await loadWarbleWayGallery();
 type IconName = warbleWayGallery.IconName;
 type Meaning = warbleWayGallery.Meaning;
 
