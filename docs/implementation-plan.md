@@ -1781,7 +1781,9 @@ audit. Same scope, same spec.
 - **In the game packages:** Warble Way's own 40 px buttons, and Word
   Debauchee's 8 px gap between placed tiles and its clue values that broke in
   the middle of a word, are fixed in `@zekel/warble-way-galaxy` 0.1.7 and
-  `@zekel/word-debauchee` 0.1.2.
+  `@zekel/word-debauchee` 0.1.2. A clue a person typed with a word too long for
+  a third of the row gets a whole row, so the word is not cut; the Word
+  Debauchee spec plays two short games with such answers.
 
 **Whole games on a phone.** `e2e/word-debauchee-phone.spec.ts`,
 `e2e/warble-way-phone.spec.ts` and `e2e/cybernoir-phone.spec.ts` each play one
