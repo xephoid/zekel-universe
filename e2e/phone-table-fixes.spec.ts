@@ -12,6 +12,10 @@ import { test, expect, type Page } from '@playwright/test';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
+/** To a hundredth of a pixel: the browser works boxes out in floating point,
+ *  and a 44 px button can come back as 43.99994. */
+const px = (n: number): number => Math.round(n * 100) / 100;
+
 async function startWordDebauchee(page: Page): Promise<void> {
   await page.goto('/games/word-debauchee');
   await page.getByRole('link', { name: 'Play now' }).click();
@@ -40,7 +44,7 @@ test('the lesson and the turn pill leave the board its room on a phone', async (
   const head = await note.locator('.lesson-head').boundingBox();
   for (const name of ['More', 'Got it']) {
     const b = await note.getByRole('button', { name, exact: true }).boundingBox();
-    expect(b!.height, `${name} is thumb-sized`).toBeGreaterThanOrEqual(44);
+    expect(px(b!.height), `${name} is thumb-sized`).toBeGreaterThanOrEqual(44);
     // on the title's row, not a row of its own under the sentence
     expect(Math.abs(b!.y + b!.height / 2 - (head!.y + head!.height / 2)), `${name} beside the title`).toBeLessThan(24);
   }
@@ -107,12 +111,12 @@ async function thumbSized(page: Page, selector: string): Promise<void> {
   await expect(parts.first()).toBeVisible();
   for (let i = 0; i < await parts.count(); i++) {
     const b = await parts.nth(i).boundingBox();
-    expect(b!.height, `${selector}: ${await parts.nth(i).textContent()}`).toBeGreaterThanOrEqual(44);
-    expect(b!.x + b!.width, 'inside the screen').toBeLessThanOrEqual(390);
+    expect(px(b!.height), `${selector}: ${await parts.nth(i).textContent()}`).toBeGreaterThanOrEqual(44);
+    expect(px(b!.x + b!.width), 'inside the screen').toBeLessThanOrEqual(390);
   }
 }
 
-test('the engine move list is thumb-sized on a phone', async ({ page }) => {
+async function startCybernoir(page: Page): Promise<void> {
   await page.goto('/games/cybernoir-2127/setup');
   await page.getByRole('group', { name: 'Your role' }).getByRole('radio', { name: 'Detective' }).check();
   await page.getByRole('group', { name: /Overclock/ }).getByRole('radio').first().check();
@@ -120,6 +124,10 @@ test('the engine move list is thumb-sized on a phone', async ({ page }) => {
   await expect(page).toHaveURL(/\/table\//);
   await expect(page.locator('.table-shell.phone')).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('.turn-pill.mine')).toBeVisible({ timeout: 30_000 });
+}
+
+test('the engine move list is thumb-sized on a phone', async ({ page }) => {
+  await startCybernoir(page);
 
   const menu = page.locator('.move-menu');
   await expect(menu).toBeVisible();
@@ -129,9 +137,9 @@ test('the engine move list is thumb-sized on a phone', async ({ page }) => {
   const n = await rows.count();
   for (let i = 0; i < n; i++) {
     const b = await rows.nth(i).boundingBox();
-    expect(b!.height, `row ${i + 1}: ${await rows.nth(i).textContent()}`).toBeGreaterThanOrEqual(44);
+    expect(px(b!.height), `row ${i + 1}: ${await rows.nth(i).textContent()}`).toBeGreaterThanOrEqual(44);
   }
-  expect((await menu.locator('summary').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(px((await menu.locator('summary').boundingBox())!.height)).toBeGreaterThanOrEqual(44);
 
   // The hand is in the column here, so the bench is empty and takes no room.
   await expect(page.locator('.table-bench')).toBeHidden();
@@ -141,18 +149,26 @@ test('the engine move list is thumb-sized on a phone', async ({ page }) => {
   // A form's answers, and the pace and replay buttons in the menu. The form
   // asks which three Locations to discard only when you hold more than three,
   // so: play the required one, draw an extra (which ends the turn), and play
-  // the next turn's required one.
+  // the next turn's required one. The Hacker may have pulled Locations from
+  // your hand by then, and nothing is asked: deal a new game.
   const actions = page.locator('.action-bar');
   const playFirst = async () => {
     await expect(actions.getByRole('button', { name: /^Play a Location/ })).toBeEnabled({ timeout: 60_000 });
     if (!(await menu.evaluate((d) => (d as HTMLDetailsElement).open))) await menu.locator('summary').click();
     await rows.filter({ hasText: /^Play .* to the board/ }).first().click();
   };
-  await playFirst();
-  await actions.getByRole('button', { name: /^Draw a Location/ }).click();
-  await page.getByRole('button', { name: 'Draw it' }).click();
-  await playFirst();
-  await actions.getByRole('button', { name: /^Buy a clue/ }).click();
+  const answers = page.locator('.move-form .radio-row label');
+  let asked = false;
+  for (let game = 0; game < 5 && !asked; game++) {
+    if (game > 0) await startCybernoir(page);
+    await playFirst();
+    await actions.getByRole('button', { name: /^Draw a Location/ }).click();
+    await page.getByRole('button', { name: 'Draw it' }).click();
+    await playFirst();
+    await actions.getByRole('button', { name: /^Buy a clue/ }).click({ timeout: 5_000 }).catch(() => {});
+    asked = await answers.first().waitFor({ timeout: 5_000 }).then(() => true, () => false);
+  }
+  expect(asked, 'a game where the form asks which Locations to discard').toBe(true);
   await thumbSized(page, '.move-form .radio-row label');
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
   await page.locator('.table-menu-btn').click();
