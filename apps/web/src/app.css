@@ -488,6 +488,9 @@ label.option-card { position: relative; padding-right: 40px; }
 .end-panel .result .pts { font: 600 20px var(--font-mono); }
 /* The first row sits on --you-bg, so all its text takes the matching --you-fg. */
 .end-panel .result.first :is(.place, .sub, .pts, .pts-label) { color: inherit; }
+/* These themes tint --you-bg softly and their --you-fg is too weak on it for
+   small text, so the row keeps the page's own text color. */
+:is(.cn-theme-detective, .ngg-theme) .end-panel .result.first { color: var(--fg); }
 .end-panel .actions { display: flex; gap: 10px; align-items: center; }
 .end-panel .actions .quiet { margin-left: auto; }
 
