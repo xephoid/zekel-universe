@@ -118,11 +118,11 @@ test('a link opened in a browser that did not ask for it is refused and changes 
   // ...and the link is opened in another browser, which plays as a guest.
   const other = await browser.newContext();
   const otherPage = await other.newPage();
-  // The app makes the guest after the page loads: wait for it.
-  await Promise.all([
-    otherPage.waitForResponse((r) => new URL(r.url()).pathname === '/api/guests' && r.ok()),
-    otherPage.goto('/'),
-  ]);
+  // Make the guest before any page loads, so the app finds it and keeps it.
+  // Left to the app, a dev server (staging's) asks for one twice, and the
+  // second answer replaces the guest read here.
+  expect((await otherPage.request.post('/api/guests', { data: {} })).ok()).toBeTruthy();
+  await otherPage.goto('/');
   const guestBefore = (await (await otherPage.request.get('/api/me')).json()).guest;
   expect(guestBefore).toBeTruthy();
   expect(await refusalOf(otherPage, link)).toBe('sign_in_wrong_browser');
