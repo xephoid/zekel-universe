@@ -509,6 +509,7 @@ label.option-card { position: relative; padding-right: 40px; }
 .rules-section h2 { font-size: 18px; font-weight: 600; margin: 24px 0 8px; color: inherit; scroll-margin-top: 16px; }
 .rules-section:first-child h2 { margin-top: 0; }
 .rules-section p { font-size: 14px; line-height: 1.55; margin: 0 0 10px; white-space: pre-line; }
+.rules-layout { font-family: ui-monospace, Consolas, Menlo, monospace; font-size: 13px; line-height: 1.4; margin: 0 0 10px; white-space: pre; max-width: 100%; overflow-x: auto; }
 .rules-intro + .rules-section h2 { margin-top: 16px; }
 .json-inspector {
   background: var(--bg-raised); border: 1px solid var(--line);
