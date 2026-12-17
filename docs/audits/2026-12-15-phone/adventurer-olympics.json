@@ -1,0 +1,82 @@
+{
+  "game": "adventurer-olympics",
+  "server": "https://zekel.games",
+  "script": "https://zekel.games/assets/index-CtT0NV0i.js",
+  "when": "2026-12-16T01:09:16.054Z",
+  "presses": 58,
+  "logLines": null,
+  "ended": true,
+  "errors": [],
+  "screens": [
+    {
+      "name": "setup",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 12
+    },
+    {
+      "name": "table",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 12
+    },
+    {
+      "name": "roll",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 12
+    },
+    {
+      "name": "turn",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10
+    },
+    {
+      "name": "explore-slot",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10
+    },
+    {
+      "name": "place-tile",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10
+    },
+    {
+      "name": "game-over",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10
+    }
+  ]
+}

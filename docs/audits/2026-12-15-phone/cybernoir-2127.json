@@ -1,0 +1,125 @@
+{
+  "game": "cybernoir-2127",
+  "server": "https://zekel.games",
+  "script": "https://zekel.games/assets/index-CtT0NV0i.js",
+  "when": "2026-12-16T01:13:16.280Z",
+  "presses": 45,
+  "logLines": null,
+  "ended": true,
+  "errors": [],
+  "screens": [
+    {
+      "name": "setup",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 12
+    },
+    {
+      "name": "table",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [
+        "table-bench (176 px)"
+      ],
+      "cut": [
+        "Release pending"
+      ],
+      "smallestText": 7
+    },
+    {
+      "name": "hand",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [
+        "table-bench (176 px)"
+      ],
+      "cut": [
+        "Release pending"
+      ],
+      "smallestText": 7
+    },
+    {
+      "name": "dialog",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [
+        "table-bench (176 px)"
+      ],
+      "cut": [
+        "Release pending"
+      ],
+      "smallestText": 7
+    },
+    {
+      "name": "move-list",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [
+        "table-bench (176 px)"
+      ],
+      "cut": [
+        "Release pending"
+      ],
+      "smallestText": 7
+    },
+    {
+      "name": "form",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "Little Ghana (105 x 20)",
+        "Shipyard (84 x 20)",
+        "Trailer Towers (118 x 20)",
+        "Suburb Tower #2013 (162 x 20)",
+        "OmniSuperUltra Corporate Office #beebee (302 x 20)"
+      ],
+      "covered": [],
+      "blank": [
+        "table-bench (176 px)"
+      ],
+      "cut": [
+        "Release pending",
+        "OmniSuperUltra Corporate Office #beebee",
+        "Discard one Location the Detective has already played from t",
+        "Turn one of the Detective's face-down informants face up.",
+        "Shizuoka Megamall",
+        "Shizuoka Inc",
+        "Xistential Club",
+        "Crimson Clan",
+        "Warehouse",
+        "Tower Furnace"
+      ],
+      "smallestText": 7
+    },
+    {
+      "name": "game-over",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [
+        "table-bench (176 px)"
+      ],
+      "cut": [
+        "Release pending",
+        "Discard one Location the Detective has already played from t",
+        "Turn one of the Detective's face-down informants face up.",
+        "Take one card back from your own discard pile.",
+        "The Weapon"
+      ],
+      "smallestText": 6.5
+    }
+  ]
+}

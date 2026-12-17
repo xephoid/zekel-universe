@@ -5,7 +5,7 @@
 // server's ADMIN_EMAILS gets past the first request; the server checks every
 // call, so this page hides nothing it relies on.
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type {
   AdminContentResponse, AdminGameEdit, AdminMediaUpload, DesignerProfile, GameCatalogEntry, GameUpdate } from '@universe/shared';
@@ -100,9 +100,9 @@ function useSave() {
   return { saving, saved, error, setError, run, reset };
 }
 
-function ListButton({ current, onClick, children }: { current: boolean; onClick: () => void; children: ReactNode }) {
+function ListButton({ current, onClick, disabled, children }: { current: boolean; onClick: () => void; disabled?: boolean; children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="card" aria-current={current || undefined}
+    <button type="button" onClick={onClick} disabled={disabled} className="card" aria-current={current || undefined}
       style={{ textAlign: 'left', padding: '10px 14px', cursor: 'pointer', font: 'inherit', color: 'inherit',
         background: current ? 'var(--accent-tint)' : 'var(--bg-raised)', borderColor: current ? 'var(--accent)' : undefined }}>
       {children}
@@ -120,7 +120,28 @@ function toEdit(g: GameCatalogEntry): AdminGameEdit {
   };
 }
 
-function GameForm({ game, designers, onSaved }: { game: GameCatalogEntry; designers: DesignerProfile[]; onSaved: () => void }) {
+/**
+ * One game write at a time (T47). Save and Unfeature both write the featured
+ * place, so a late Save could put back a place just cleared. `run` does
+ * nothing while another write is going; `busy` lasts until that write has
+ * answered and the page has read the games again.
+ */
+interface GameWrites { busy: boolean; run: (fn: () => Promise<void>) => Promise<void> }
+
+function useGameWrites(): GameWrites {
+  const [busy, setBusy] = useState(false);
+  const going = useRef(false);
+  const run = useCallback(async (fn: () => Promise<void>) => {
+    if (going.current) return;
+    going.current = true; setBusy(true);
+    try { await fn(); } finally { going.current = false; setBusy(false); }
+  }, []);
+  return { busy, run };
+}
+
+function GameForm({ game, designers, writes, reload }: {
+  game: GameCatalogEntry; designers: DesignerProfile[]; writes: GameWrites; reload: () => Promise<void>;
+}) {
   const [edit, setEdit] = useState<AdminGameEdit>(() => toEdit(game));
   const [tagsText, setTagsText] = useState(game.tags.join(', '));
   const save = useSave();
@@ -133,14 +154,14 @@ function GameForm({ game, designers, onSaved }: { game: GameCatalogEntry; design
   // of the form stays as typed, unsaved (T47). When the server refuses, the
   // field gets back the place it had, so the page never shows a game as
   // unfeatured that is still featured.
-  const clearPlace = async () => {
+  const clearPlace = () => writes.run(async () => {
     const before = edit.featuredRank;
     setEdit((e) => ({ ...e, featuredRank: null }));
     save.reset();
     if (game.featuredRank === null) return; // not featured on the server: nothing to clear there
-    if (await unfeature.run(() => api.admin.unfeatureGame(game.engineGameId))) onSaved();
+    if (await unfeature.run(() => api.admin.unfeatureGame(game.engineGameId))) await reload();
     else setEdit((e) => ({ ...e, featuredRank: before }));
-  };
+  });
   const moveShot = (i: number, d: -1 | 1) => {
     const next = [...shots];
     const [s] = next.splice(i, 1);
@@ -149,10 +170,12 @@ function GameForm({ game, designers, onSaved }: { game: GameCatalogEntry; design
   };
 
   return (
-    <form className="stack" onSubmit={async (e) => {
+    <form className="stack" onSubmit={(e) => {
       e.preventDefault();
       const tags = tagsText.split(',').map((t) => t.trim()).filter(Boolean);
-      if (await save.run(() => api.admin.saveGame(game.engineGameId, { ...edit, tags }))) onSaved();
+      void writes.run(async () => {
+        if (await save.run(() => api.admin.saveGame(game.engineGameId, { ...edit, tags }))) await reload();
+      });
     }}>
       <div className="row-head">
         <h2 style={{ fontSize: 22 }}>{game.name}</h2>
@@ -179,13 +202,16 @@ function GameForm({ game, designers, onSaved }: { game: GameCatalogEntry; design
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <input id="featured-place" type="number" min={1} max={99} step={1} style={{ flex: 1, minWidth: 0 }}
               value={edit.featuredRank ?? ''} placeholder="Not featured"
+              // Read-only, not disabled, while a write is going: it keeps the cursor.
+              readOnly={writes.busy}
               onChange={(e) => {
+                if (writes.busy) return;
                 // An empty value with bad input ("-", "e") is half-typed, not a clear.
                 if (e.target.value === '') { if (!e.target.validity.badInput) void clearPlace(); return; }
                 set('featuredRank', Number(e.target.value));
               }} />
             {edit.featuredRank !== null && (
-              <button type="button" className="btn small secondary" disabled={unfeature.saving} onClick={() => void clearPlace()}>Unfeature</button>
+              <button type="button" className="btn small secondary" disabled={writes.busy} onClick={() => void clearPlace()}>Unfeature</button>
             )}
           </div>
           {unfeature.saving && <span className="note">Unfeaturing…</span>}
@@ -220,21 +246,21 @@ function GameForm({ game, designers, onSaved }: { game: GameCatalogEntry; design
         )}
       </div>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-        <button type="submit" className="btn" disabled={save.saving}>Save {game.name}</button>
+        <button type="submit" className="btn" disabled={writes.busy}>Save {game.name}</button>
         <Status {...save} />
       </div>
     </form>
   );
 }
 
-function GamesTab({ content, reload }: { content: AdminContentResponse; reload: () => void }) {
+function GamesTab({ content, writes, reload }: { content: AdminContentResponse; writes: GameWrites; reload: () => Promise<void> }) {
   const [id, setId] = useState(content.games[0]?.engineGameId ?? '');
   const game = content.games.find((g) => g.engineGameId === id);
   return (
     <div className="admin-split">
       <div className="stack" style={{ gap: 8 }}>
         {content.games.map((g) => (
-          <ListButton key={g.engineGameId} current={g.engineGameId === id} onClick={() => setId(g.engineGameId)}>
+          <ListButton key={g.engineGameId} current={g.engineGameId === id} disabled={writes.busy} onClick={() => setId(g.engineGameId)}>
             <div style={{ fontWeight: 600 }}>{g.name}</div>
             <div className="note">
               {g.featuredRank !== null ? `Featured ${g.featuredRank}` : 'Not featured'}
@@ -245,8 +271,10 @@ function GamesTab({ content, reload }: { content: AdminContentResponse; reload: 
         ))}
       </div>
       {/* keyed by the row, so picking another starts its form fresh while a
-          reload after saving keeps the form and its Saved line */}
-      {game ? <GameForm key={game.engineGameId} game={game} designers={content.designers} onSaved={reload} /> : <p className="muted">No games yet.</p>}
+          reload after saving keeps the form and its Saved line. The list and
+          the tabs wait for a running write: a form opened again before the
+          reload would start from the old featured place. */}
+      {game ? <GameForm key={game.engineGameId} game={game} designers={content.designers} writes={writes} reload={reload} /> : <p className="muted">No games yet.</p>}
     </div>
   );
 }
@@ -394,11 +422,20 @@ export function AdminPage() {
   const [content, setContent] = useState<AdminContentResponse | null>(null);
   const [err, setErr] = useState<{ status: number; text: string } | null>(null);
 
-  const load = useCallback(() => {
-    api.admin.content().then((c) => { setContent(c); setErr(null); })
-      .catch((e) => setErr({ status: e instanceof ApiRequestError ? e.status : 0, text: message(e) }));
+  const writes = useGameWrites();
+
+  // Only the newest read counts: an older one that answers late is dropped.
+  const lastLoad = useRef(0);
+  const load = useCallback(async () => {
+    const n = ++lastLoad.current;
+    try {
+      const c = await api.admin.content();
+      if (n === lastLoad.current) { setContent(c); setErr(null); }
+    } catch (e) {
+      if (n === lastLoad.current) setErr({ status: e instanceof ApiRequestError ? e.status : 0, text: message(e) });
+    }
   }, []);
-  useEffect(() => { if (!session.loading) load(); }, [session.loading, session.me, load]);
+  useEffect(() => { if (!session.loading) void load(); }, [session.loading, session.me, load]);
 
   const tabs = useMemo(() => ([
     ['games', `Games${content ? ` (${content.games.length})` : ''}`],
@@ -420,11 +457,11 @@ export function AdminPage() {
       <>
         <div role="tablist" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {tabs.map(([t, label]) => (
-            <button key={t} type="button" role="tab" aria-selected={tab === t}
+            <button key={t} type="button" role="tab" aria-selected={tab === t} disabled={writes.busy}
               className={`btn small${tab === t ? '' : ' secondary'}`} onClick={() => setTab(t)}>{label}</button>
           ))}
         </div>
-        {tab === 'games' && <GamesTab content={content} reload={load} />}
+        {tab === 'games' && <GamesTab content={content} writes={writes} reload={load} />}
         {tab === 'designers' && <DesignersTab content={content} reload={load} />}
         {tab === 'updates' && <UpdatesTab content={content} reload={load} />}
       </>
