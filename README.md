@@ -103,6 +103,7 @@ SESSION_STORE=memory MCP_TRANSPORT=http PORT=8787 MCP_BEARER_TOKEN=<token> \
   node --require <path to zekel-universe>/e2e/loopback-only.cjs examples/serve.mjs
 ```
 
+Start it before the server, which reads the list of games once, as it starts.
 Its log line still says `0.0.0.0`; that text is fixed. `netstat -an` shows the
 real address, `127.0.0.1:8787`.
 
