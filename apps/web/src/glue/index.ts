@@ -4,30 +4,91 @@
 // installed from npm as `@zekel/<game>/glue`: this is "the game packages
 // installed". Nothing else in the app may import a game package; it reaches
 // a game through here (tests/glue-boundary.test.ts).
+//
+// Each game is its own download, fetched the first time a page needs that
+// game: the home page carries none of them. So every game import here is an
+// import(), never a plain one (the same test checks).
 
-import type { ComponentType } from 'react';
+import { useEffect, useState, type ComponentType } from 'react';
 import type { GlueModule } from '@zekel/glue-kit';
 import type { GameReferenceResponse } from '@zekel/wire-types';
-import { adventurerOlympicsGlue } from '@zekel/adventurer-olympics/glue';
-import { cybernoirGlue } from '@zekel/cybernoir-2127/glue';
-import { FfRulebook, fracturedFistGlue, readRulebook as readFfRulebook } from '@zekel/fractured-fist/glue';
-import { nggGlue, NggRulebook, readRulebook as readNggRulebook } from '@zekel/neither-guts-nor-gears/glue';
-import { sweetlandsGlue } from '@zekel/sweetlands-imperium/glue';
-import { warbleWayGlue } from '@zekel/warble-way-galaxy/glue';
-import { wordDebaucheeGlue } from '@zekel/word-debauchee/glue';
 
-export const GLUES: Record<string, GlueModule> = {
-  'fractured-fist': fracturedFistGlue,
-  'warble-way-galaxy': warbleWayGlue,
-  'sweetlands-imperium': sweetlandsGlue,
-  'cybernoir-2127': cybernoirGlue,
-  'neither-guts-nor-gears': nggGlue,
-  'adventurer-olympics': adventurerOlympicsGlue,
-  'word-debauchee': wordDebaucheeGlue,
+interface GameCode { glue: GlueModule; rulebook?: RulebookPage }
+
+const LOADERS: Record<string, () => Promise<GameCode>> = {
+  'fractured-fist': () => import('@zekel/fractured-fist/glue').then(({ fracturedFistGlue, FfRulebook, readRulebook }) => ({
+    glue: fracturedFistGlue,
+    rulebook: { Page: FfRulebook, ready: (reference) => ffRulebookReady(reference, readRulebook) },
+  })),
+  'warble-way-galaxy': () => import('@zekel/warble-way-galaxy/glue').then(({ warbleWayGlue }) => ({ glue: warbleWayGlue })),
+  'sweetlands-imperium': () => import('@zekel/sweetlands-imperium/glue').then(({ sweetlandsGlue }) => ({ glue: sweetlandsGlue })),
+  'cybernoir-2127': () => import('@zekel/cybernoir-2127/glue').then(({ cybernoirGlue }) => ({ glue: cybernoirGlue })),
+  'neither-guts-nor-gears': () => import('@zekel/neither-guts-nor-gears/glue').then(({ nggGlue, NggRulebook, readRulebook }) => ({
+    glue: nggGlue,
+    rulebook: { Page: NggRulebook, ready: (reference) => nggRulebookReady(reference, readRulebook) },
+  })),
+  'adventurer-olympics': () => import('@zekel/adventurer-olympics/glue').then(({ adventurerOlympicsGlue }) => ({ glue: adventurerOlympicsGlue })),
+  'word-debauchee': () => import('@zekel/word-debauchee/glue').then(({ wordDebaucheeGlue }) => ({ glue: wordDebaucheeGlue })),
 };
 
+/** Every game this site can draw, by engine id. */
+export const GAME_IDS = Object.keys(LOADERS);
+
+/** The games fetched so far. */
+export const GLUES: Record<string, GlueModule> = {};
+
+const loading = new Map<string, Promise<void>>();
+
+/** Fetch a game's code, once. A game with no screen here has nothing to
+ *  fetch. A failed fetch is forgotten, so the next call tries again. */
+export function loadGame(gameId: string): Promise<void> {
+  if (!Object.hasOwn(LOADERS, gameId) || Object.hasOwn(GLUES, gameId)) return Promise.resolve();
+  let fetching = loading.get(gameId);
+  if (!fetching) {
+    fetching = LOADERS[gameId]!().then(({ glue, rulebook }) => {
+      GLUES[gameId] = glue;
+      if (rulebook) RULEBOOKS[gameId] = rulebook;
+    }).finally(() => loading.delete(gameId));
+    loading.set(gameId, fetching);
+  }
+  return fetching;
+}
+
+/** A game's glue if it has been fetched. Pages use useGlue, which fetches it. */
 export function glueFor(gameId: string): GlueModule | null {
-  return GLUES[gameId] ?? null;
+  return Object.hasOwn(GLUES, gameId) ? GLUES[gameId]! : null;
+}
+
+export interface GlueState {
+  /** null until `ready`, and for a game this site has no screen for */
+  glue: GlueModule | null;
+  /** the fetch is over: what `glue` says is final */
+  ready: boolean;
+  /** the code could not be fetched (no connection, or an old page after an update) */
+  failed: boolean;
+}
+
+/** What a page says when a game's code could not be fetched. */
+export const GAME_LOAD_FAILED = 'The game did not load. Check your connection, then reload the page.';
+
+/** A game's glue, fetched when a page first asks. An empty id (the page does
+ *  not know its game yet) is never ready. */
+export function useGlue(gameId: string): GlueState {
+  const [, loaded] = useState(0);
+  const [failedId, setFailedId] = useState<string | null>(null);
+  const glue = glueFor(gameId);
+  const ready = gameId !== '' && (glue !== null || !Object.hasOwn(LOADERS, gameId));
+  useEffect(() => {
+    if (gameId === '' || ready) return;
+    let stop = false;
+    setFailedId(null);
+    loadGame(gameId).then(
+      () => { if (!stop) loaded((n) => n + 1); },
+      () => { if (!stop) setFailedId(gameId); },
+    );
+    return () => { stop = true; };
+  }, [gameId, ready]);
+  return { glue, ready, failed: !ready && failedId === gameId };
 }
 
 /**
@@ -42,10 +103,8 @@ export interface RulebookPage {
   ready: (reference: GameReferenceResponse | null) => boolean;
 }
 
-export const RULEBOOKS: Record<string, RulebookPage> = {
-  'fractured-fist': { Page: FfRulebook, ready: ffRulebookReady },
-  'neither-guts-nor-gears': { Page: NggRulebook, ready: nggRulebookReady },
-};
+/** The rulebook pages of the games fetched so far. */
+export const RULEBOOKS: Record<string, RulebookPage> = {};
 
 /**
  * Fractured Fist's reader (0.1.4) checks only that there is a title and a card
@@ -53,10 +112,10 @@ export const RULEBOOKS: Record<string, RulebookPage> = {
  * the raw data holds every part it draws. A card missing from the card list, or
  * from its group, shows up because the two lists must name the same cards.
  */
-function ffRulebookReady(reference: GameReferenceResponse | null): boolean {
+function ffRulebookReady(reference: GameReferenceResponse | null, read: (reference: GameReferenceResponse | null) => unknown): boolean {
   const raw = reference?.referenceData;
   try {
-    return readFfRulebook(reference) !== null && ffDataWhole(raw);
+    return read(reference) !== null && ffDataWhole(raw);
   } catch {
     return false;
   }
@@ -112,10 +171,10 @@ type FfText = {
  * installed reader makes the same checks itself (it does on zekel-games main),
  * this function can shrink to `readNggRulebook(raw) !== null`.
  */
-function nggRulebookReady(reference: GameReferenceResponse | null): boolean {
+function nggRulebookReady(reference: GameReferenceResponse | null, read: (raw: unknown) => unknown): boolean {
   const raw = reference?.referenceData;
   try {
-    return readNggRulebook(raw) !== null && nggDataWhole(raw);
+    return read(raw) !== null && nggDataWhole(raw);
   } catch {
     return false;
   }
@@ -238,12 +297,11 @@ function nggDataWhole(raw: unknown): boolean {
 type NggCounts = { tiles: Record<(typeof NGG_LAYOUTS)[number], number>; wizard_units: number; robot_units: number; treaties: number; battle_deck: number; heroes: number };
 
 export function rulebookFor(gameId: string): RulebookPage | null {
-  return RULEBOOKS[gameId] ?? null;
+  return Object.hasOwn(RULEBOOKS, gameId) ? RULEBOOKS[gameId]! : null;
 }
-
-export { fracturedFistGlue, warbleWayGlue, sweetlandsGlue, cybernoirGlue, nggGlue, adventurerOlympicsGlue, wordDebaucheeGlue };
 
 // Warble Way Galaxy's dev page also shows the theme's icons, holograms and
 // travel cards on their own, and two tests check the pictures they name
 // against the files this site serves; they reach them through here.
-export { warbleWayGallery } from '@zekel/warble-way-galaxy/glue';
+export const loadWarbleWayGallery = () => import('@zekel/warble-way-galaxy/glue').then((m) => m.warbleWayGallery);
+export type { warbleWayGallery } from '@zekel/warble-way-galaxy/glue';

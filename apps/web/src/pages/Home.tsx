@@ -98,7 +98,9 @@ export function HomePage() {
   const session = useSession();
   const nav = useNavigate();
   const [params] = useSearchParams();
-  const [games, setGames] = useState<GameCatalogEntry[]>([]);
+  /** null until the server has answered */
+  const [answer, setAnswer] = useState<GameCatalogEntry[] | null>(null);
+  const games = useMemo(() => answer ?? [], [answer]);
   const [updates, setUpdates] = useState<GameUpdate[]>([]);
   const [myTables, setMyTables] = useState<TableSummary[]>([]);
   const [invites, setInvites] = useState<TableInvite[]>([]);
@@ -109,7 +111,7 @@ export function HomePage() {
   const query = params.get('q') ?? '';
 
   useEffect(() => {
-    api.games().then((r) => setGames(r.games)).catch((e) => setErr(String((e as Error).message)));
+    api.games().then((r) => setAnswer(r.games)).catch((e) => { setErr(String((e as Error).message)); setAnswer([]); });
     api.updates(8).then((r) => setUpdates(r.updates)).catch(() => {});
   }, []);
   useEffect(() => {
@@ -207,7 +209,11 @@ export function HomePage() {
           </section>
         )}
 
-        {browsing ? (
+        {answer === null ? (
+          // A screen tall, so the updates and the footer start below the fold
+          // instead of being pushed down when the games arrive.
+          <p className="muted" style={{ minHeight: '100vh' }}>Loading…</p>
+        ) : browsing ? (
           <section className="browse" aria-label="Browse games">
             <div className="row-head">
               <h2>{found.length === 0 ? 'No games match' : found.length === 1 ? 'One game' : `${found.length} games`}</h2>

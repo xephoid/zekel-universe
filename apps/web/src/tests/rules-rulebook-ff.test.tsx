@@ -5,6 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import fracturedFist from '@zekel/fractured-fist';
 import { RULEBOOKS } from '../glue';
+import { loadEveryGame } from './games';
+
+await loadEveryGame();
 
 const entry = RULEBOOKS['fractured-fist']!;
 const gameData = () => structuredClone(fracturedFist.getReferenceData()) as Record<string, any>;

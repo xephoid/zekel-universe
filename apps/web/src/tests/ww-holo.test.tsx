@@ -9,11 +9,11 @@ import { cleanup, render } from '@testing-library/react';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { warbleWayGallery } from '../glue';
+import { loadWarbleWayGallery } from '../glue';
 
 // The screen lives in @zekel/warble-way-galaxy; the pictures it names are
 // served from here. Every portrait is a race, the red shirt or an attacker.
-const { ATTACKERS, RACES, REDSHIRT, faceUrl, Hologram } = warbleWayGallery;
+const { ATTACKERS, RACES, REDSHIRT, faceUrl, Hologram } = await loadWarbleWayGallery();
 const PORTRAITS: string[] = [...RACES, REDSHIRT, ...Object.values(ATTACKERS).flat()];
 
 afterEach(cleanup);
