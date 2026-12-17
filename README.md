@@ -97,6 +97,8 @@ The engine listens on every network interface. To keep a test engine on this
 machine only, start it from the engine checkout with
 `node --import file:///<full path to this repo>/e2e/loopback-only.mjs <start file>`
 (on Mac and Linux, where the path starts with a slash, `file://` and the path).
+Start the engine before the server, which reads the list of games once, as it
+starts.
 
 ## The full stack in Docker
 
