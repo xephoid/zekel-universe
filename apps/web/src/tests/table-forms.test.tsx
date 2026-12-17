@@ -13,6 +13,9 @@ import { submissionLog } from '@zekel/glue-kit';
 import { SessionProvider } from '../session';
 import { TablePage } from '../pages/Table';
 import { ev } from './fixtures';
+import { loadEveryGame } from './games';
+
+await loadEveryGame();
 
 type Handler = (...args: unknown[]) => void;
 class FakeSocket {

@@ -15,6 +15,9 @@ import { SessionProvider } from '../session';
 import { TablePage } from '../pages/Table';
 import { ev } from './fixtures';
 import { GLUES } from '../glue';
+import { loadEveryGame } from './games';
+
+await loadEveryGame();
 
 // ---- a fake socket ---------------------------------------------------------------
 

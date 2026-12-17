@@ -21,6 +21,11 @@ button { font-family: inherit; }
 p { margin: 0; }
 
 .muted { color: var(--fg-muted); }
+/* A game's stylesheet arrives after this one, the first time its code is
+   fetched, and stays until a reload. Neither Guts nor Gears (0.1.6) has a bare
+   .muted rule in a color only its table defines, which would turn the muted
+   text of every page dark; the site's own pages keep theirs. */
+.site .muted:where(:not(.table-shell *)) { color: var(--fg-muted); }
 .error { color: var(--danger); }
 .mono { font-family: var(--font-mono); }
 .small { font-size: 12px; }
@@ -67,6 +72,13 @@ p { margin: 0; }
 /* A rulebook never pushes the page sideways: on a very narrow phone, anything
    wider than the screen scrolls inside the book. */
 .rules-book { min-width: 0; max-width: 100%; overflow-x: auto; }
+/* Neither Guts nor Gears' table screen and its rulebook share two class names,
+   and the table's rules reach the rulebook: a 420px limit that cuts the map,
+   the treaties and the unit lists short, and padding that pushes the piece
+   icons off centre. Undone here; not needed once the game renames its table's
+   classes. */
+.rules-book .ngr-scroll { max-height: none; padding-right: 0; }
+.rules-book .ngr-token { padding: 0; }
 @media (max-width: 480px) { .page.rules-wide { padding-left: 8px; padding-right: 8px; } }
 
 /* The site footer sits at the bottom of short pages and after long ones. */

@@ -99,7 +99,11 @@ table, profile, sign-in. The table route hosts a game glue module that maps
 the seat's view onto primitives. The games' glue sits under `src/glue/<game>`
 behind a wall the test `glue-boundary.test.ts` keeps: a glue imports only
 from its own folder, the workspace packages and React, and the rest of the
-app reaches a game only through the list in `glue/index.ts`. The games are
+app reaches a game only through the list in `glue/index.ts`. Each game's
+screen is its own download, fetched when a setup, rules, watch or table page
+first needs it, and so are the pages that draw a table: the home page carries
+none of them (`first-load.test.ts`). A table plays no event until its game's
+code is there. The games are
 moving to their own packages in the public zekel-games repository, one
 `@zekel/<game>` package per game with the rules and the drawing code as two
 halves that never import each other.

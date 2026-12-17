@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { LegalMove } from '@universe/shared';
 import { Die, FlipRoot, paletteVars, useSystemReducedMotion, type CardData, type SelectEvent } from '@zekel/primitives';
-import { glueFor } from '../glue';
+import { GAME_LOAD_FAILED } from '../glue';
 import { BoardZones, JsonInspector, MoveFormSheet, PaceControl, Sheet, ZoneRenderer, formForMove, movesForSelect, submitMove } from '@zekel/glue-kit';
 import type { GlueInput, MoveForm, FormContext, Moment, PromptAction } from '@zekel/glue-kit';
 import { useTable } from '../table/useTable';
@@ -113,7 +113,7 @@ export function TablePage() {
   const reduced = useSystemReducedMotion();
 
   const gameId = table?.table.gameId ?? '';
-  const glue = gameId ? glueFor(gameId) : null;
+  const glue = t.glue.glue;
   // A phone layout only for a game that has one; the rest keep the desktop table.
   const phoneSized = usePhone();
   const phone = !!glue?.phone && phoneSized;
@@ -388,6 +388,15 @@ export function TablePage() {
       </div>
     </div>
   );
+
+  if (t.glue.failed) {
+    return (
+      <div className="page">
+        <p className="error" role="alert">{GAME_LOAD_FAILED}</p>
+        <Link to="/">Back home</Link>
+      </div>
+    );
+  }
 
   return (
     <FlipRoot viewKey={state.tick} className={`table-shell${glue?.themeFor?.(input) ? ` ${glue.themeFor(input)}` : ''}${phone ? ' phone' : ''}`} style={paletteVars(plan?.palette)} reducedMotion={reduced}>

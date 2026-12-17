@@ -6,6 +6,9 @@ import { describe, expect, it } from 'vitest';
 import { GLUES } from '../glue';
 import type { GlueInput } from '@zekel/glue-kit';
 import { templateForm } from '@zekel/glue-kit';
+import { loadEveryGame } from './games';
+
+await loadEveryGame();
 
 function input(view: unknown, legalMoves: GlueInput['legalMoves'] = [], extra: Partial<GlueInput> = {}): GlueInput {
   return {

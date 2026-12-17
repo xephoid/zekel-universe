@@ -93,6 +93,11 @@ against with `E2E_TEST_OUTBOX=1` (never in production; the server refuses).
 The by-turns spec waits for the nudge email, so that server also needs
 `TURN_NUDGE_DELAY_MS=0` and `TURN_NUDGE_SWEEP_MS=1000`, as CI sets them.
 
+The engine listens on every network interface. To keep a test engine on this
+machine only, start it from the engine checkout with
+`node --import file:///<full path to this repo>/e2e/loopback-only.mjs <start file>`
+(on Mac and Linux, where the path starts with a slash, `file://` and the path).
+
 ## The full stack in Docker
 
 With the engine checkout beside this repository and Docker running:
