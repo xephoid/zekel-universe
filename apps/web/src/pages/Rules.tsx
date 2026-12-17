@@ -47,13 +47,13 @@ export function splitRulesSections(rules: string): RulesSections {
       sections.push({ heading: line.slice(3).trim(), body: current });
     } else current.push(line);
   }
+  // Every slug is an HTML id on the page, so each one is checked against all
+  // the earlier ones: "Setup", "Setup", "Setup 2" must not give "setup-2" twice.
   const used = new Set<string>();
   return {
     intro: paragraphsOf(intro.join('\n')),
     sections: sections.map((sec, i) => {
       const base = rulesSlug(sec.heading) || `section-${i + 1}`;
-      // Two headings can read the same, and a numbered repeat can match a heading
-      // that really ends in that number ("Foo", "Foo", "Foo 2"): count on until free.
       let slug = base;
       for (let n = 2; used.has(slug); n++) slug = `${base}-${n}`;
       used.add(slug);

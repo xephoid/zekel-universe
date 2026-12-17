@@ -1,0 +1,315 @@
+{
+  "game": "sweetlands-imperium",
+  "server": "https://zekel.games",
+  "script": "https://zekel.games/assets/index-CtT0NV0i.js",
+  "when": "2026-12-16T01:03:56.763Z",
+  "presses": 60,
+  "logLines": 40,
+  "ended": false,
+  "errors": [],
+  "screens": [
+    {
+      "name": "setup",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 12
+    },
+    {
+      "name": "table",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10.5
+    },
+    {
+      "name": "how-to-play",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10.5
+    },
+    {
+      "name": "keep-one-secret-goal",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10.5
+    },
+    {
+      "name": "draw-your-intel",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10.5
+    },
+    {
+      "name": "recall",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10
+    },
+    {
+      "name": "play-one-card",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Click a card to see where it can take each of your pieces."
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "yellow-card-taxes-picked",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Play yellow: move leader and take the yellow action.",
+        "Play yellow: move knight and take the yellow action.",
+        "Ambassador → yellow",
+        "Play yellow: move ambassador and take the yellow action."
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "leader-the-yellow-space-in-your-land-chosen",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10
+    },
+    {
+      "name": "spend-influence",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10
+    },
+    {
+      "name": "orange-double-card-influence-picked",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Play double orange (acts twice): move leader around ring and",
+        "Play double orange (acts twice): move leader via road and ta",
+        "Play double orange (acts twice): move knight and take the or",
+        "Ambassador → orange",
+        "Play double orange (acts twice): move ambassador and take th",
+        "Click the card again to put it back."
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "leader-the-orange-space-in-milkshake-s-l-chosen",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Click the card again to put it back."
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "purple-card-castle-picked",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Play purple: move leader and take the purple action.",
+        "Play purple: move knight and take the purple action. The ser",
+        "Ambassador → purple",
+        "Play purple: move ambassador and take the purple action.",
+        "Click the card again to put it back."
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "leader-the-purple-space-in-milkshake-s-l-chosen",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Click the card again to put it back."
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "jellybean-treat-card-picked",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Use the jellybean treat to move your leader to its special l",
+        "Use the jellybean treat to move your knight to its special l",
+        "Ambassador → Jellybean",
+        "Use the jellybean treat to move your ambassador to its speci",
+        "Ambassador → any treat",
+        "Cheesecake: use jellybean to move your ambassador to ANY tre",
+        "Click the card again to put it back."
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "leader-the-jellybean-treat-in-jellybean--chosen",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Click the card again to put it back."
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "gummy-bear-treat-card-picked",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Leader → Gummy Bear",
+        "Use the gummy_bear treat to move your leader to its special ",
+        "Knight → Gummy Bear",
+        "Use the gummy_bear treat to move your knight to its special ",
+        "Ambassador → Gummy Bear",
+        "Use the gummy_bear treat to move your ambassador to its spec",
+        "Ambassador → any treat",
+        "Cheesecake: use gummy_bear to move your ambassador to ANY tr",
+        "Click the card again to put it back."
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "leader-the-gummy-bear-treat-in-fudge-s-l-chosen",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Click the card again to put it back."
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "milkshake-treat-card-picked",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Use the milkshake treat to move your leader to its special l",
+        "Use the milkshake treat to move your knight to its special l",
+        "Ambassador → Milkshake",
+        "Use the milkshake treat to move your ambassador to its speci",
+        "Ambassador → any treat",
+        "Cheesecake: use milkshake to move your ambassador to ANY tre",
+        "Click the card again to put it back."
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "leader-the-milkshake-treat-in-milkshake--chosen",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Click the card again to put it back."
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "red-card-battle-picked",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Play red: move ambassador and take the red action.",
+        "Click the card again to put it back."
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "leader-the-red-space-in-milkshake-s-land-chosen",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Click the card again to put it back."
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "battle-",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10.5
+    },
+    {
+      "name": "menu",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Click a card to see where it can take each of your pieces."
+      ],
+      "smallestText": 10
+    }
+  ]
+}

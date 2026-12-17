@@ -1,0 +1,189 @@
+{
+  "game": "warble-way-galaxy",
+  "server": "https://zekel.games",
+  "script": "https://zekel.games/assets/index-CtT0NV0i.js",
+  "when": "2026-12-16T01:14:51.644Z",
+  "presses": 46,
+  "logLines": null,
+  "ended": true,
+  "errors": [],
+  "screens": [
+    {
+      "name": "setup",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 12
+    },
+    {
+      "name": "table",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "0.5× (51 x 30)",
+        "1× (40 x 30)",
+        "2× (40 x 30)",
+        "Replay last (92 x 32)",
+        "Read it all (85 x 32)",
+        "Equip (107 x 40)",
+        "Release (107 x 40)",
+        "Workshop · shut (107 x 40)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "The table is set. Zara the grull takes command of the Wander"
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "habitat",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "0.5× (51 x 30)",
+        "1× (40 x 30)",
+        "2× (40 x 30)",
+        "Replay last (92 x 32)",
+        "Read it all (85 x 32)",
+        "Equip (107 x 40)",
+        "Release (107 x 40)",
+        "Workshop · shut (107 x 40)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "The table is set. Zara the grull takes command of the Wander"
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "mission",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "0.5× (51 x 30)",
+        "1× (40 x 30)",
+        "2× (40 x 30)",
+        "Replay last (92 x 32)",
+        "Read it all (85 x 32)",
+        "Close (40 x 40)",
+        "Equip (107 x 40)",
+        "Release (107 x 40)",
+        "Workshop · shut (107 x 40)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "The table is set. Zara the grull takes command of the Wander"
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "draw",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "0.5× (51 x 30)",
+        "1× (40 x 30)",
+        "2× (40 x 30)",
+        "Replay last (92 x 32)",
+        "Read it all (85 x 32)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Mission accepted (distance 4, SWA 10, 300c, 1 XP). Deal 4 ca"
+      ],
+      "smallestText": 11
+    },
+    {
+      "name": "move-list",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "0.5× (51 x 30)",
+        "1× (40 x 30)",
+        "2× (40 x 30)",
+        "Replay last (92 x 32)",
+        "Read it all (85 x 32)",
+        "Enter, to depth 1 (162 x 40)",
+        "Enter, to depth 2 (165 x 40)",
+        "Fly on (83 x 40)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "You pressed Draw — the server dealt JD from the top of the d"
+      ],
+      "smallestText": 10
+    },
+    {
+      "name": "form",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "Yes (50 x 20)",
+        "No, stays aboard (135 x 20)",
+        "r9c1 (56 x 20)",
+        "r9c9 (56 x 20)",
+        "Threat 1 (81 x 20)",
+        "Threat 2 (81 x 20)",
+        "Threat 3 (81 x 20)",
+        "r1c2 (55 x 20)",
+        "r1c9 (55 x 20)",
+        "r2c1 (55 x 20)",
+        "r3c3 (55 x 20)",
+        "r4c7 (55 x 20)",
+        "r5c1 (55 x 20)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 10
+    },
+    {
+      "name": "dialog",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "R1 encounter, threat level 1. Party in from r9c1 (bottom-lef"
+      ],
+      "smallestText": 8
+    },
+    {
+      "name": "roll",
+      "across": 0,
+      "pastEdge": [],
+      "small": [
+        "0.5× (51 x 30)",
+        "1× (40 x 30)",
+        "2× (40 x 30)",
+        "Replay last (92 x 32)",
+        "Read it all (85 x 32)"
+      ],
+      "covered": [],
+      "blank": [],
+      "cut": [
+        "Zara holds position. Round 2: the attackers move. A1 advance"
+      ],
+      "smallestText": 8
+    },
+    {
+      "name": "game-over",
+      "across": 0,
+      "pastEdge": [],
+      "small": [],
+      "covered": [],
+      "blank": [],
+      "cut": [],
+      "smallestText": 11
+    }
+  ]
+}

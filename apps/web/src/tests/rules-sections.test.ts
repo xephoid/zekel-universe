@@ -32,11 +32,14 @@ describe('splitRulesSections', () => {
     expect(sections.map((s) => s.paragraphs)).toEqual([['Body text.'], ['More.'], ['Again.']]);
   });
 
-  it('gives every section its own link, also when a heading ends in a number', () => {
-    const slugs = (...headings: string[]) =>
-      splitRulesSections(headings.map((h) => `## ${h}\n\nText.`).join('\n\n')).sections.map((s) => s.slug);
-    expect(slugs('Foo', 'Foo', 'Foo 2')).toEqual(['foo', 'foo-2', 'foo-2-2']);
-    expect(slugs('Foo 2', 'Foo', 'Foo')).toEqual(['foo-2', 'foo', 'foo-3']);
-    expect(slugs('Section 2', '!!!')).toEqual(['section-2', 'section-2-2']);
+  it.each([
+    ['a repeat, then a numbered heading', ['Setup', 'Setup', 'Setup 2'], ['setup', 'setup-2', 'setup-2-2']],
+    ['a numbered heading, then a repeat', ['Setup 2', 'Setup', 'Setup'], ['setup-2', 'setup', 'setup-3']],
+    ['a heading with no letters, after one that has its name', ['Section 2', '???'], ['section-2', 'section-2-2']],
+    ['a heading with no letters, before one that wants its name', ['???', 'Section 1'], ['section-1', 'section-1-2']],
+  ])('gives every section its own slug: %s', (_case, headings, slugs) => {
+    const { sections } = splitRulesSections(headings.map((h) => `## ${h}\n\nText.`).join('\n\n'));
+    expect(sections.map((s) => s.heading)).toEqual(headings);
+    expect(sections.map((s) => s.slug)).toEqual(slugs);
   });
 });
