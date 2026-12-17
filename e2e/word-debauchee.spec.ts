@@ -132,14 +132,19 @@ test('a guest plays Word Debauchee against three AI seats to the end screen', as
   // A guesser's browser never receives the secret word before the round's
   // result does: not in a view, a legal move, a summary or the log.
   const results = [...new Set(received.flatMap((t) => [...t.matchAll(/"debauchee":"(p\d+)","word":"([A-Z]+)","outcome"/g)].map((m) => `${m[1]}:${m[2]}`)))];
+  // The rulebook text sent with the first move has a scoring example that names
+  // three words of the deck. It is the same in every game and gives nothing away.
+  const example = /For example, HAPPY cracked with GLAD and nothing revealed pays each guesser \d+; cracked with CHEERFUL after two reveals pays \d+; cracked with GLAD after four reveals pays \d+;/g;
+  const searched = received.map((t) => t.replace(example, ''));
   let checked = 0;
   for (const r of results) {
     const [deb, word] = r.split(':') as [string, string];
     if (deb === 'p1') continue;
     const first = received.findIndex((t) => t.includes(`"debauchee":"${deb}","word":"${word}","outcome"`));
     const alone = new RegExp(`(^|[^A-Za-z])${word}([^A-Za-z]|$)`);
-    const early = received.slice(0, first).findIndex((t) => alone.test(t));
-    expect(early, `${word} reached the guesser before its round ended`).toBe(-1);
+    const early = searched.slice(0, first).find((t) => alone.test(t)) ?? '';
+    const at = early.search(alone);
+    expect(early.slice(Math.max(0, at - 200), at + 200), `${word} reached the guesser before its round ended`).toBe('');
     checked++;
   }
   expect(checked).toBeGreaterThan(0);
