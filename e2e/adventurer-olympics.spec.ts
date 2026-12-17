@@ -6,29 +6,7 @@
 // placed, and checks Draw, Roll and a placement each happened.
 
 import { test, expect, type Page } from '@playwright/test';
-
-// Slots on view that something outside the map stands over (the Exploring
-// panel, the icon key, the zoom buttons): a slot the player may pick must
-// never be under any of them (T58). A slot scrolled out of the map's view is
-// not counted; the player scrolls to it.
-async function coveredSlots(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const out: string[] = [];
-    const map = document.querySelector('.zk-hexmap');
-    if (!map) return out;
-    const view = map.getBoundingClientRect();
-    document.querySelectorAll('.zk-hex.ghost.zk-lit').forEach((slot, i) => {
-      const r = slot.getBoundingClientRect();
-      const x = r.left + r.width / 2, y = r.top + r.height / 2;
-      if (x < view.left || x > view.right || y < view.top || y > view.bottom) return;
-      if (x < 0 || y < 0 || x > window.innerWidth || y > window.innerHeight) return;
-      const hit = document.elementFromPoint(x, y);
-      if (hit && (slot.contains(hit) || hit.closest('.zk-hexmap'))) return;
-      out.push(`slot ${i} at ${Math.round(x)},${Math.round(y)} in ${window.innerWidth}x${window.innerHeight} under ${hit ? hit.className || hit.tagName : 'nothing'}`);
-    });
-    return out;
-  });
-}
+import { checkSlots } from './ao-slots';
 
 // The window sizes the placement check runs at, besides the test's own.
 const PLACEMENT_SIZES = [{ width: 1280, height: 720 }, { width: 1024, height: 768 }];
@@ -93,23 +71,24 @@ test('a guest plays Adventurer Olympics against the AI from Play now to the end 
   await settings.getByRole('button', { name: 'Close' }).click();
 
   const did: Record<string, number> = {};
-  const covered: string[] = [];
   let placements = 0;
   for (let i = 0; i < 3000; i++) {
     if (await page.getByRole('dialog', { name: 'Game over' }).isVisible()) break;
     if (await page.getByText(/^Your (move|turn)/).isVisible()) {
-      // A tile waiting for a slot: no slot on view may be covered, at this
-      // window size or the smaller desktop ones.
+      // A tile waiting for a slot: no part of a slot on view may be covered, at
+      // this window size or the smaller desktop ones, and at each size some
+      // slot must really have been looked at.
       if (await page.locator('.zk-hex.ghost.zk-lit').count()) {
-        placements++;
         const own = page.viewportSize()!;
         for (const size of [own, ...PLACEMENT_SIZES]) {
           if (size !== own) { await page.setViewportSize(size); await page.waitForTimeout(150); }
-          covered.push(...await coveredSlots(page));
+          const { sampled, covered } = await checkSlots(page);
+          expect(covered).toEqual([]);
+          expect(sampled, `slots on view at ${size.width}x${size.height}`).toBeGreaterThan(0);
         }
         await page.setViewportSize(own);
         await page.waitForTimeout(150);
-        expect(covered).toEqual([]);
+        placements++;
       }
       const d = await takeTurnStep(page);
       if (d) { did[d] = (did[d] ?? 0) + 1; await page.waitForTimeout(120); continue; }
@@ -123,8 +102,7 @@ test('a guest plays Adventurer Olympics against the AI from Play now to the end 
   expect(did['roll'] ?? 0).toBeGreaterThan(0);
   expect(did['place'] ?? 0).toBeGreaterThan(0);
   expect(did['step'] ?? 0).toBeGreaterThan(0);
-  // Slots were checked, and none was ever covered.
+  // Placements were checked, at every size (a covered slot fails above).
   expect(placements).toBeGreaterThan(0);
-  expect(covered).toEqual([]);
   await expect(dialog.getByRole('button', { name: 'Play again' })).toBeVisible();
 });
